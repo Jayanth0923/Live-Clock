@@ -1,10 +1,12 @@
-# .NET build artifacts
+# .NET build & publish artifacts
 bin/
 obj/
+publish/
 *.user
 *.suo
 *.cache
 *.log
+*.pdb
 
 # IDE / OS files
 .vs/
