@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Clock</title>
+  <style>
+    :root {
+      --bg-base: #000000;
+      --text-primary: #F2F4F7;
+      --text-secondary: rgba(242, 244, 247, 0.72);
+      --text-muted: rgba(242, 244, 247, 0.46);
+      --accent: #FF1F3A;
+      --accent-rgb: 255, 31, 58;
+      --clock-scale: 1;
+      --vignette-x: 68%;
+      --vignette-y: 50%;
+      --font-display: 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'Cascadia Mono', 'Consolas', monospace;
+      --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+    }
+
+    /* Background layers */
+    .bg-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .bg-solid {
+      background:
+        radial-gradient(
+          ellipse 80% 72% at var(--vignette-x) var(--vignette-y),
+          #040405 0%,
+          #010101 42%,
+          #000000 78%
+        );
+      transition: opacity 0.45s ease;
+    }
+
+    .bg-image {
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+    }
+
+    .bg-image::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(
+          ellipse 90% 85% at var(--vignette-x) var(--vignette-y),
+          rgba(8, 9, 10, 0.36) 0%,
+          rgba(8, 9, 10, 0.62) 65%,
+          rgba(4, 5, 6, 0.82) 100%
+        );
+    }
+
+    body[data-bg-mode="image"].has-bg-image .bg-image {
+      opacity: 1;
+    }
+
+    body[data-bg-mode="image"].has-bg-image .bg-solid {
+      opacity: 0;
+    }
+
+    /* Viewport stage */
+    .stage {
+      position: relative;
+      z-index: 1;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+      padding: clamp(2rem, 6vh, 4.5rem) clamp(2rem, 6vw, 6rem);
+    }
+
+    /* Position presets */
+    body[data-position="center"] {
+      --vignette-x: 50%;
+      --vignette-y: 50%;
+    }
+    body[data-position="center"] .stage {
+      justify-content: center;
+      align-items: center;
+    }
+
+    body[data-position="right"] {
+      --vignette-x: 68%;
+      --vignette-y: 50%;
+    }
+    body[data-position="right"] .stage {
+      justify-content: flex-end;
+      align-items: center;
+      padding-right: clamp(2.5rem, 11vw, 12.5rem);
+    }
+
+    body[data-position="bottom-right"] {
+      --vignette-x: 78%;
+      --vignette-y: 78%;
+    }
+    body[data-position="bottom-right"] .stage {
+      justify-content: flex-end;
+      align-items: flex-end;
+      padding-right: clamp(2.25rem, 5.5vw, 5rem);
+      padding-bottom: clamp(3.5rem, 8vh, 5.5rem);
+    }
+
+    /* Clock container */
+    .clock-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: calc(clamp(0.9rem, 2.2vh, 1.85rem) * clamp(0.82, var(--clock-scale), 1.18));
+      max-width: calc(100vw - 3rem);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body[data-position="bottom-right"] .clock-card {
+      align-items: flex-end;
+    }
+
+    /* Main time readout */
+    .time {
+      display: flex;
+      align-items: center;
+      font-family: var(--font-display);
+      font-variant-numeric: tabular-nums lining-nums;
+      font-feature-settings: "tnum" 1, "lnum" 1;
+      font-size: calc(clamp(2.8rem, min(8.8vw, 15.5vh), 11.5rem) * var(--clock-scale));
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.01em;
+      color: var(--text-primary);
+      text-shadow: 0 8px 40px rgba(0, 0, 0, 0.72);
+      white-space: nowrap;
+    }
+
+    .digits {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      gap: 0.015em;
+    }
+
+    .digit-slot {
+      position: relative;
+      display: inline-block;
+      width: 0.59em;
+      height: 1.04em;
+      overflow: hidden;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .digit-char {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      will-change: transform, opacity;
+    }
+
+    .digit-char.is-enter {
+      animation: digitRollIn var(--roll-dur, 440ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .digit-char.is-exit {
+      animation: digitRollOut var(--roll-dur, 440ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      pointer-events: none;
+    }
+
+    @keyframes digitRollIn {
+      from {
+        transform: translateY(72%) scale(0.9);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+      }
+    }
+
+    @keyframes digitRollOut {
+      from {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+      }
+      to {
+        transform: translateY(-72%) scale(0.9);
+        opacity: 0;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .digit-char.is-enter,
+      .digit-char.is-exit {
+        animation: none;
+      }
+      .colon,
+      .seconds-dot {
+        transition: none;
+      }
+    }
+
+    .colon {
+      display: inline-flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      align-self: center;
+      gap: 0.175em;
+      margin: 0 0.11em;
+      transform: translateY(-0.02em);
+      transition: opacity 0.26s ease;
+    }
+
+    .colon-dot {
+      display: block;
+      width: 0.11em;
+      height: 0.11em;
+      min-width: 5px;
+      min-height: 5px;
+      border-radius: 50%;
+      background-color: var(--accent);
+      box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.7);
+    }
+
+    .colon.is-dim {
+      opacity: 0.2;
+    }
+
+    /* Full inline seconds group matching hours & minutes with ':' colon */
+    .seconds-group {
+      display: inline-flex;
+      align-items: center;
+      --roll-dur: 280ms;
+    }
+
+    .seconds-group[hidden] {
+      display: none;
+    }
+
+    .seconds-group .digits {
+      color: rgba(242, 244, 247, 0.86);
+    }
+
+    .meridiem {
+      align-self: flex-start;
+      margin-left: 0.28em;
+      margin-top: 0.95em;
+      font-family: var(--font-sans);
+      font-size: 0.165em;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      line-height: 1;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .meridiem[hidden] {
+      display: none;
+    }
+
+    /* Date & weekday line (borderless, no dot, red underline under day) */
+    .date-pill {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.7em;
+      padding: 0;
+      background: none;
+      border: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      box-shadow: none;
+      font-family: var(--font-sans);
+      font-size: clamp(0.8rem, calc(min(1.1vw, 2vh) * clamp(0.88, var(--clock-scale), 1.18)), 1.12rem);
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .date-pill[hidden] {
+      display: none;
+    }
+
+    #weekday {
+      color: var(--text-primary);
+      padding-bottom: 0.24em;
+      border-bottom: 2px solid var(--accent);
+      box-shadow: 0 3px 12px -4px rgba(var(--accent-rgb), 0.55);
+    }
+
+    .date-sep {
+      color: var(--text-muted);
+      opacity: 0.6;
+    }
+
+    /* Settings trigger (low-opacity corner icon, brightens on hover) */
+    .settings-corner {
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      width: 84px;
+      height: 84px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 18px;
+    }
+
+    .settings-btn {
+      width: 34px;
+      height: 34px;
+      border: 1px solid transparent;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0);
+      color: #E8EAED;
+      opacity: 0.16;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: opacity 0.24s ease, background-color 0.24s ease, border-color 0.24s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      outline: none;
+    }
+
+    .settings-btn svg {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .settings-corner:hover .settings-btn,
+    .settings-btn:focus-visible,
+    .settings-btn[aria-expanded="true"] {
+      opacity: 0.88;
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .settings-btn:hover {
+      opacity: 1;
+      transform: rotate(30deg);
+    }
+
+    .settings-btn[aria-expanded="true"] {
+      transform: rotate(60deg);
+    }
+
+    .settings-btn:focus-visible {
+      box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.7);
+    }
+
+    /* Compact settings popover */
+    .settings-popover {
+      position: fixed;
+      right: 18px;
+      bottom: 62px;
+      z-index: 30;
+      width: 296px;
+      padding: 16px;
+      border-radius: 14px;
+      background: rgba(14, 16, 20, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(24px) saturate(140%);
+      -webkit-backdrop-filter: blur(24px) saturate(140%);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(0, 0, 0, 0.3);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+      transform-origin: bottom right;
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.2s;
+    }
+
+    .settings-popover.is-open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+      visibility: visible;
+    }
+
+    .popover-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .popover-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .control-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .control-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .control-label {
+      font-size: 12.5px;
+      font-weight: 400;
+      color: rgba(242, 244, 247, 0.84);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .control-value {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Segmented control */
+    .segmented {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .segmented.full {
+      display: grid;
+      grid-template-columns: 0.88fr 0.78fr 1.34fr;
+      width: 100%;
+    }
+
+    .segmented.two {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 5px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      text-align: center;
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background: rgba(255, 255, 255, 0.14);
+      color: var(--text-primary);
+    }
+
+    .seg-btn:focus-visible {
+      outline: 2px solid rgba(var(--accent-rgb), 0.7);
+      outline-offset: -1px;
+    }
+
+    /* Toggle switch */
+    .switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .switch-track {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: background-color 0.18s ease, border-color 0.18s ease;
+      position: relative;
+      pointer-events: none;
+    }
+
+    .switch-track::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #E8EAED;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+    }
+
+    .switch input:checked + .switch-track {
+      background: rgba(var(--accent-rgb), 0.88);
+      border-color: rgba(var(--accent-rgb), 1);
+    }
+
+    .switch input:checked + .switch-track::after {
+      transform: translateX(16px);
+      background: #FFFFFF;
+    }
+
+    .switch input:focus-visible + .switch-track {
+      box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.55);
+    }
+
+    /* Range slider */
+    .range-input {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .range-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 2px solid var(--accent);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      transition: transform 0.14s ease;
+    }
+
+    .range-input::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    .range-input::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 2px solid var(--accent);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+
+    .range-input:focus-visible::-webkit-slider-thumb {
+      box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.45);
+    }
+
+    /* Color picker */
+    .color-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 3px 8px 3px 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      cursor: pointer;
+    }
+
+    .color-input {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 50%;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .color-input::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    .color-input::-webkit-color-swatch {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 50%;
+    }
+
+    .color-input::-moz-color-swatch {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 50%;
+    }
+
+    .color-hex {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    /* Background upload controls */
+    .bg-upload-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .bg-upload-row[hidden] {
+      display: none;
+    }
+
+    .file-btn {
+      flex: 1;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .file-btn:hover {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .file-btn.clear-btn {
+      flex: 0 0 auto;
+      color: var(--text-muted);
+      padding: 6px 9px;
+    }
+
+    .file-btn.clear-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .file-btn.clear-btn[hidden] {
+      display: none;
+    }
+
+    .bg-note {
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: var(--text-muted);
+    }
+
+    .bg-note[hidden] {
+      display: none;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body data-position="right" data-bg-mode="solid">
+  <div class="bg-layer bg-solid" aria-hidden="true"></div>
+  <div class="bg-layer bg-image" id="bgImage" aria-hidden="true"></div>
+
+  <main class="stage">
+    <section class="clock-card" aria-label="Digital clock">
+      <time class="time" id="timeDisplay" aria-live="off">
+        <span class="digits" id="hours">
+          <span class="digit-slot" id="h1"><span class="digit-char">0</span></span>
+          <span class="digit-slot" id="h2"><span class="digit-char">0</span></span>
+        </span>
+        <span class="colon" id="colon" aria-hidden="true">
+          <span class="colon-dot"></span>
+          <span class="colon-dot"></span>
+        </span>
+        <span class="digits" id="minutes">
+          <span class="digit-slot" id="m1"><span class="digit-char">0</span></span>
+          <span class="digit-slot" id="m2"><span class="digit-char">0</span></span>
+        </span>
+        <span class="seconds-group" id="secondsWrap">
+          <span class="colon" id="colonSec" aria-hidden="true">
+            <span class="colon-dot"></span>
+            <span class="colon-dot"></span>
+          </span>
+          <span class="digits" id="seconds">
+            <span class="digit-slot" id="s1"><span class="digit-char">0</span></span>
+            <span class="digit-slot" id="s2"><span class="digit-char">0</span></span>
+          </span>
+        </span>
+        <span class="meridiem" id="meridiem" hidden>AM</span>
+      </time>
+
+      <div class="date-pill" id="datePill">
+        <span id="weekday">Tuesday</span>
+        <span class="date-sep" aria-hidden="true">&middot;</span>
+        <span id="dateText">Dec 22, 2026</span>
+      </div>
+    </section>
+  </main>
+
+  <div class="settings-corner">
+    <button
+      type="button"
+      class="settings-btn"
+      id="settingsToggle"
+      aria-label="Clock settings"
+      aria-expanded="false"
+      aria-controls="settingsPopover"
+      title="Settings"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.17.07.35.1.53.1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+  </div>
+
+  <aside class="settings-popover" id="settingsPopover" role="dialog" aria-label="Clock settings" aria-hidden="true">
+    <div class="popover-header">
+      <span class="popover-title">Settings</span>
+    </div>
+
+    <div class="control-list">
+      <!-- 12h / 24h toggle -->
+      <div class="control-row">
+        <span class="control-label">Format</span>
+        <div class="segmented" role="group" aria-label="Time format">
+          <button type="button" class="seg-btn" data-format="12h" aria-pressed="false">12h</button>
+          <button type="button" class="seg-btn" data-format="24h" aria-pressed="true">24h</button>
+        </div>
+      </div>
+
+      <!-- Show/hide seconds -->
+      <div class="control-row">
+        <label class="control-label" for="toggleSeconds">Seconds</label>
+        <span class="switch">
+          <input type="checkbox" id="toggleSeconds" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </div>
+
+      <!-- Show/hide date -->
+      <div class="control-row">
+        <label class="control-label" for="toggleDate">Date</label>
+        <span class="switch">
+          <input type="checkbox" id="toggleDate" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </div>
+
+      <!-- Position presets -->
+      <div class="control-stack">
+        <span class="control-label">Position</span>
+        <div class="segmented full" role="group" aria-label="Position presets">
+          <button type="button" class="seg-btn" data-pos="center" aria-pressed="false">Center</button>
+          <button type="button" class="seg-btn" data-pos="right" aria-pressed="true">Right</button>
+          <button type="button" class="seg-btn" data-pos="bottom-right" aria-pressed="false">Bottom-Right</button>
+        </div>
+      </div>
+
+      <!-- Size slider -->
+      <div class="control-stack">
+        <label class="control-label" for="sizeSlider">
+          <span>Size</span>
+          <span class="control-value" id="sizeValue">100%</span>
+        </label>
+        <input class="range-input" type="range" id="sizeSlider" min="0.65" max="1.4" step="0.05" value="1">
+      </div>
+
+      <!-- Accent color picker -->
+      <div class="control-row">
+        <label class="control-label" for="accentPicker">Accent</label>
+        <label class="color-pill" for="accentPicker">
+          <input class="color-input" type="color" id="accentPicker" value="#FF1F3A">
+          <span class="color-hex" id="accentHex">#FF1F3A</span>
+        </label>
+      </div>
+
+      <!-- Background mode -->
+      <div class="control-stack">
+        <span class="control-label">Background</span>
+        <div class="segmented two" role="group" aria-label="Background mode">
+          <button type="button" class="seg-btn" data-bg="solid" aria-pressed="true">Solid Dark</button>
+          <button type="button" class="seg-btn" data-bg="image" aria-pressed="false">Image</button>
+        </div>
+        <div class="bg-upload-row" id="bgUploadRow" hidden>
+          <input class="sr-only" type="file" id="bgFileInput" accept="image/*">
+          <button type="button" class="file-btn" id="bgUploadBtn">Choose image&hellip;</button>
+          <button type="button" class="file-btn clear-btn" id="bgClearBtn" hidden>Clear</button>
+        </div>
+        <p class="bg-note" id="bgNote" hidden></p>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_KEY = 'live-clock-settings-v1';
+      var DEFAULTS = {
+        format: '24h',
+        showSeconds: true,
+        showDate: true,
+        position: 'right',
+        scale: 1,
+        accent: '#FF1F3A',
+        bgMode: 'solid',
+        bgImage: ''
+      };
+
+      var VALID_POSITIONS = { center: true, right: true, 'bottom-right': true };
+      var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+      var els = {
+        body: document.body,
+        root: document.documentElement,
+        bgImage: document.getElementById('bgImage'),
+        timeDisplay: document.getElementById('timeDisplay'),
+        hours: document.getElementById('hours'),
+        minutes: document.getElementById('minutes'),
+        seconds: document.getElementById('seconds'),
+        slots: {
+          h1: document.getElementById('h1'),
+          h2: document.getElementById('h2'),
+          m1: document.getElementById('m1'),
+          m2: document.getElementById('m2'),
+          s1: document.getElementById('s1'),
+          s2: document.getElementById('s2')
+        },
+        secondsWrap: document.getElementById('secondsWrap'),
+        colonSec: document.getElementById('colonSec'),
+        meridiem: document.getElementById('meridiem'),
+        colon: document.getElementById('colon'),
+        datePill: document.getElementById('datePill'),
+        weekday: document.getElementById('weekday'),
+        dateText: document.getElementById('dateText'),
+        settingsToggle: document.getElementById('settingsToggle'),
+        settingsPopover: document.getElementById('settingsPopover'),
+        formatBtns: document.querySelectorAll('[data-format]'),
+        posBtns: document.querySelectorAll('[data-pos]'),
+        bgBtns: document.querySelectorAll('[data-bg]'),
+        toggleSeconds: document.getElementById('toggleSeconds'),
+        toggleDate: document.getElementById('toggleDate'),
+        sizeSlider: document.getElementById('sizeSlider'),
+        sizeValue: document.getElementById('sizeValue'),
+        accentPicker: document.getElementById('accentPicker'),
+        accentHex: document.getElementById('accentHex'),
+        bgUploadRow: document.getElementById('bgUploadRow'),
+        bgFileInput: document.getElementById('bgFileInput'),
+        bgUploadBtn: document.getElementById('bgUploadBtn'),
+        bgClearBtn: document.getElementById('bgClearBtn'),
+        bgNote: document.getElementById('bgNote')
+      };
+
+      var state = loadSettings();
+      var tickTimer = null;
+      var lastDateKey = '';
+      var hasRenderedOnce = false;
+      var prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function updateDigitSlot(slot, nextChar, animate) {
+        if (!slot) return;
+        var prevChar = slot.getAttribute('data-val');
+        if (prevChar === nextChar) return;
+        slot.setAttribute('data-val', nextChar);
+
+        if (!animate || prevChar === null || prefersReducedMotion) {
+          slot.innerHTML = '';
+          var staticEl = document.createElement('span');
+          staticEl.className = 'digit-char';
+          staticEl.textContent = nextChar;
+          slot.appendChild(staticEl);
+          return;
+        }
+
+        // Remove any previously exiting node so rapid updates stay clean
+        var oldExits = slot.querySelectorAll('.is-exit');
+        oldExits.forEach(function (node) { node.remove(); });
+
+        var currentEl = slot.querySelector('.digit-char:not(.is-exit)');
+        if (currentEl) {
+          currentEl.classList.remove('is-enter');
+          currentEl.classList.add('is-exit');
+          var cleanup = function () {
+            if (currentEl.parentNode === slot) currentEl.remove();
+          };
+          currentEl.addEventListener('animationend', cleanup, { once: true });
+          setTimeout(cleanup, 600);
+        }
+
+        var nextEl = document.createElement('span');
+        nextEl.className = 'digit-char is-enter';
+        nextEl.textContent = nextChar;
+        nextEl.addEventListener('animationend', function () {
+          nextEl.classList.remove('is-enter');
+        }, { once: true });
+        slot.appendChild(nextEl);
+      }
+
+      function normalizeHex(value) {
+        if (typeof value !== 'string') return DEFAULTS.accent;
+        var clean = value.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(clean)) return clean.toUpperCase();
+        return DEFAULTS.accent;
+      }
+
+      function hexToRgbTuple(hex) {
+        var n = parseInt(hex.slice(1), 16);
+        return ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+      }
+
+      function pad2(n) {
+        return n < 10 ? '0' + n : String(n);
+      }
+
+      function loadSettings() {
+        var parsed = {};
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            parsed = JSON.parse(raw) || {};
+          }
+        } catch (e) {
+          parsed = {};
+        }
+
+        var scale = Number(parsed.scale);
+        if (!Number.isFinite(scale) || scale < 0.65 || scale > 1.4) {
+          scale = DEFAULTS.scale;
+        }
+
+        return {
+          format: parsed.format === '12h' ? '12h' : '24h',
+          showSeconds: typeof parsed.showSeconds === 'boolean' ? parsed.showSeconds : DEFAULTS.showSeconds,
+          showDate: typeof parsed.showDate === 'boolean' ? parsed.showDate : DEFAULTS.showDate,
+          position: VALID_POSITIONS[parsed.position] ? parsed.position : DEFAULTS.position,
+          scale: Math.round(scale * 20) / 20,
+          accent: normalizeHex(parsed.accent),
+          bgMode: parsed.bgMode === 'image' ? 'image' : 'solid',
+          bgImage: typeof parsed.bgImage === 'string' && parsed.bgImage.indexOf('data:image/') === 0 ? parsed.bgImage : ''
+        };
+      }
+
+      function setBgNote(message) {
+        if (!message) {
+          els.bgNote.textContent = '';
+          els.bgNote.hidden = true;
+          return;
+        }
+        els.bgNote.textContent = message;
+        els.bgNote.hidden = false;
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          if (els.bgNote.textContent.indexOf('too large') !== -1) {
+            setBgNote('');
+          }
+          return true;
+        } catch (e) {
+          // If the image exceeds localStorage quota, still persist all other preferences.
+          try {
+            var fallback = {
+              format: state.format,
+              showSeconds: state.showSeconds,
+              showDate: state.showDate,
+              position: state.position,
+              scale: state.scale,
+              accent: state.accent,
+              bgMode: state.bgMode,
+              bgImage: ''
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(fallback));
+          } catch (innerError) {
+            // Ignore restricted storage environments.
+          }
+          if (state.bgImage) {
+            setBgNote('Image applied for this session (too large for browser storage).');
+          }
+          return false;
+        }
+      }
+
+      function applySettings() {
+        els.body.setAttribute('data-position', state.position);
+        els.body.setAttribute('data-bg-mode', state.bgMode);
+        els.root.style.setProperty('--clock-scale', String(state.scale));
+        els.root.style.setProperty('--accent', state.accent);
+        els.root.style.setProperty('--accent-rgb', hexToRgbTuple(state.accent));
+
+        els.secondsWrap.hidden = !state.showSeconds;
+        els.meridiem.hidden = state.format !== '12h';
+        els.datePill.hidden = !state.showDate;
+
+        if (state.bgImage) {
+          els.bgImage.style.backgroundImage = 'url("' + state.bgImage.replace(/"/g, '%22') + '")';
+          els.body.classList.add('has-bg-image');
+        } else {
+          els.bgImage.style.backgroundImage = '';
+          els.body.classList.remove('has-bg-image');
+        }
+
+        // Sync controls
+        els.formatBtns.forEach(function (btn) {
+          btn.setAttribute('aria-pressed', String(btn.getAttribute('data-format') === state.format));
+        });
+        els.posBtns.forEach(function (btn) {
+          btn.setAttribute('aria-pressed', String(btn.getAttribute('data-pos') === state.position));
+        });
+        els.bgBtns.forEach(function (btn) {
+          btn.setAttribute('aria-pressed', String(btn.getAttribute('data-bg') === state.bgMode));
+        });
+
+        els.toggleSeconds.checked = state.showSeconds;
+        els.toggleDate.checked = state.showDate;
+        els.sizeSlider.value = String(state.scale);
+        els.sizeValue.textContent = Math.round(state.scale * 100) + '%';
+        els.accentPicker.value = state.accent;
+        els.accentHex.textContent = state.accent;
+
+        els.bgUploadRow.hidden = state.bgMode !== 'image';
+        els.bgUploadBtn.textContent = state.bgImage ? 'Replace image\u2026' : 'Choose image\u2026';
+        els.bgClearBtn.hidden = !state.bgImage;
+        if (state.bgMode !== 'image') {
+          setBgNote('');
+        }
+
+        renderClock(new Date(), false);
+      }
+
+      function renderClock(now, animateDigits) {
+        var shouldAnimate = animateDigits !== false && hasRenderedOnce;
+        var h24 = now.getHours();
+        var m = now.getMinutes();
+        var s = now.getSeconds();
+
+        var displayHours = h24;
+        if (state.format === '12h') {
+          els.meridiem.textContent = h24 >= 12 ? 'PM' : 'AM';
+          displayHours = h24 % 12 || 12;
+        }
+
+        var hStr = pad2(displayHours);
+        var mStr = pad2(m);
+        var sStr = pad2(s);
+
+        updateDigitSlot(els.slots.h1, hStr[0], shouldAnimate);
+        updateDigitSlot(els.slots.h2, hStr[1], shouldAnimate);
+        updateDigitSlot(els.slots.m1, mStr[0], shouldAnimate);
+        updateDigitSlot(els.slots.m2, mStr[1], shouldAnimate);
+        updateDigitSlot(els.slots.s1, sStr[0], shouldAnimate && state.showSeconds);
+        updateDigitSlot(els.slots.s2, sStr[1], shouldAnimate && state.showSeconds);
+
+        hasRenderedOnce = true;
+
+        // Subtle pulse synced cleanly to the second boundary
+        var isDim = s % 2 === 1;
+        els.colon.classList.toggle('is-dim', isDim);
+        if (els.colonSec) els.colonSec.classList.toggle('is-dim', isDim);
+
+        var y = now.getFullYear();
+        var mo = now.getMonth();
+        var d = now.getDate();
+        var dateKey = y + '-' + mo + '-' + d;
+        if (dateKey !== lastDateKey) {
+          lastDateKey = dateKey;
+          els.weekday.textContent = WEEKDAYS[now.getDay()];
+          els.dateText.textContent = MONTHS[mo] + ' ' + d + ', ' + y;
+        }
+
+        els.timeDisplay.setAttribute(
+          'datetime',
+          pad2(h24) + ':' + pad2(m) + ':' + pad2(s)
+        );
+      }
+
+      function scheduleNextTick() {
+        if (tickTimer !== null) {
+          clearTimeout(tickTimer);
+          tickTimer = null;
+        }
+        var now = new Date();
+        renderClock(now);
+        // Schedule slightly past the next second boundary to prevent double-ticks
+        var delay = 1000 - now.getMilliseconds() + 4;
+        tickTimer = setTimeout(scheduleNextTick, delay);
+      }
+
+      function isPopoverOpen() {
+        return els.settingsPopover.classList.contains('is-open');
+      }
+
+      function setPopoverOpen(open) {
+        els.settingsPopover.classList.toggle('is-open', open);
+        els.settingsToggle.setAttribute('aria-expanded', String(open));
+        els.settingsPopover.setAttribute('aria-hidden', String(!open));
+      }
+
+      // Event bindings
+      els.settingsToggle.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setPopoverOpen(!isPopoverOpen());
+      });
+
+      els.settingsPopover.addEventListener('click', function (e) {
+        e.stopPropagation();
+      });
+
+      document.addEventListener('click', function () {
+        if (isPopoverOpen()) {
+          setPopoverOpen(false);
+        }
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && isPopoverOpen()) {
+          setPopoverOpen(false);
+          els.settingsToggle.focus();
+        }
+      });
+
+      els.formatBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.format = btn.getAttribute('data-format') === '12h' ? '12h' : '24h';
+          applySettings();
+          saveSettings();
+        });
+      });
+
+      els.posBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var next = btn.getAttribute('data-pos');
+          if (VALID_POSITIONS[next]) {
+            state.position = next;
+            applySettings();
+            saveSettings();
+          }
+        });
+      });
+
+      els.bgBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.bgMode = btn.getAttribute('data-bg') === 'image' ? 'image' : 'solid';
+          applySettings();
+          saveSettings();
+        });
+      });
+
+      els.toggleSeconds.addEventListener('change', function () {
+        state.showSeconds = els.toggleSeconds.checked;
+        applySettings();
+        saveSettings();
+      });
+
+      els.toggleDate.addEventListener('change', function () {
+        state.showDate = els.toggleDate.checked;
+        applySettings();
+        saveSettings();
+      });
+
+      els.sizeSlider.addEventListener('input', function () {
+        state.scale = Number(els.sizeSlider.value);
+        els.root.style.setProperty('--clock-scale', String(state.scale));
+        els.sizeValue.textContent = Math.round(state.scale * 100) + '%';
+        saveSettings();
+      });
+
+      els.accentPicker.addEventListener('input', function () {
+        state.accent = normalizeHex(els.accentPicker.value);
+        els.root.style.setProperty('--accent', state.accent);
+        els.root.style.setProperty('--accent-rgb', hexToRgbTuple(state.accent));
+        els.accentHex.textContent = state.accent;
+        saveSettings();
+      });
+
+      els.bgUploadBtn.addEventListener('click', function () {
+        els.bgFileInput.click();
+      });
+
+      els.bgFileInput.addEventListener('change', function () {
+        var file = els.bgFileInput.files && els.bgFileInput.files[0];
+        if (!file) return;
+        if (!file.type || file.type.indexOf('image/') !== 0) {
+          setBgNote('Please select a valid image file.');
+          els.bgFileInput.value = '';
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          if (typeof reader.result === 'string' && reader.result.indexOf('data:image/') === 0) {
+            state.bgMode = 'image';
+            state.bgImage = reader.result;
+            setBgNote('');
+            applySettings();
+            saveSettings();
+          }
+        };
+        reader.onerror = function () {
+          setBgNote('Could not read the selected file.');
+        };
+        reader.readAsDataURL(file);
+        els.bgFileInput.value = '';
+      });
+
+      els.bgClearBtn.addEventListener('click', function () {
+        state.bgImage = '';
+        state.bgMode = 'solid';
+        setBgNote('');
+        applySettings();
+        saveSettings();
+      });
+
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+          scheduleNextTick();
+        }
+      });
+
+      // Initialize
+      applySettings();
+      scheduleNextTick();
+    })();
+  </script>
+</body>
+</html>
