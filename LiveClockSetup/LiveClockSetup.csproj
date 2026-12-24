@@ -7,14 +7,19 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\assets\app-icon.ico</ApplicationIcon>
     <AssemblyName>LiveClockSetup</AssemblyName>
     <RootNamespace>LiveClockSetup</RootNamespace>
     <Product>Live Clock Setup</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="..\assets\app-icon.ico" Link="app-icon.ico" />
     <EmbeddedResource Include="..\publish\LiveClockApp.exe" LogicalName="LiveClockApp.exe" />
+    <EmbeddedResource Include="..\index.html" LogicalName="index.html" />
+    <EmbeddedResource Include="..\README.md" LogicalName="README.md" />
+    <EmbeddedResource Include="..\LICENSE" LogicalName="LICENSE" />
   </ItemGroup>
 
 </Project>

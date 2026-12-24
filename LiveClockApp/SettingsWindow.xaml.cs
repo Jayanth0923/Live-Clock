@@ -2,19 +2,29 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace LiveClockApp;
 
 public partial class SettingsWindow : Window
 {
+    private enum ActiveColorTarget
+    {
+        None,
+        Accent,
+        Text,
+        Background
+    }
+
     private readonly Action<Action<ClockSettings>> _applyChange;
     private readonly Action _resetDefaults;
     private readonly Action _exitApp;
     private readonly Func<bool, bool> _setStartup;
 
     private ClockSettings _settings;
-    private bool _isLoading;
+    private bool _isLoading = true;
     private bool _allowClose;
+    private ActiveColorTarget _colorTarget = ActiveColorTarget.None;
 
     public SettingsWindow(
         ClockSettings settings,
@@ -31,13 +41,30 @@ public partial class SettingsWindow : Window
         _resetDefaults = resetDefaults;
         _exitApp = exitApp;
 
+        SystemThemeHelper.ApplyToWindow(this);
+        SourceInitialized += (_, _) => SystemThemeHelper.ApplyTitleBarTheme(this, SystemThemeHelper.IsSystemDarkMode());
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
+        ColorPicker.ColorChanged += OnLiveColorPicked;
+        ColorPicker.DoneRequested += () => ColorPopup.IsOpen = false;
+
+        PopulateSystemFonts();
         BuildAccentPresetDots();
         SyncFromSettings(settings);
 
         Closing += OnWindowClosing;
+        Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
     }
 
     public void AllowRealClose() => _allowClose = true;
+
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
+        {
+            Dispatcher.BeginInvoke(() => SystemThemeHelper.ApplyToWindow(this));
+        }
+    }
 
     public void SyncFromSettings(ClockSettings settings)
     {
@@ -49,6 +76,7 @@ public partial class SettingsWindow : Window
             Format24Btn.IsChecked = !settings.Use12Hour;
 
             SecondsToggle.IsChecked = settings.ShowSeconds;
+            BlinkColonToggle.IsChecked = settings.BlinkColon;
             DateToggle.IsChecked = settings.ShowDate;
 
             PosCenterBtn.IsChecked = settings.Position == ClockPosition.Center;
@@ -57,6 +85,8 @@ public partial class SettingsWindow : Window
 
             SizeSlider.Value = settings.ScalePercent;
             SizeValueText.Text = $"{settings.ScalePercent}%";
+
+            SelectFontInCombo(settings.FontFamilyName);
 
             UpdateSwatch(AccentPreviewSwatch, AccentHexText, settings.AccentHex);
             UpdateSwatch(TextPreviewSwatch, TextHexText, settings.TextHex);
@@ -81,6 +111,81 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void PopulateSystemFonts()
+    {
+        FontCombo.Items.Clear();
+        var fontNames = System.Windows.Media.Fonts.SystemFontFamilies
+            .Select(f => f.Source)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (!fontNames.Any(n => string.Equals(n, "Bahnschrift", StringComparison.OrdinalIgnoreCase)))
+        {
+            fontNames.Insert(0, "Bahnschrift");
+        }
+
+        foreach (string name in fontNames)
+        {
+            FontCombo.Items.Add(name);
+        }
+    }
+
+    private void SelectFontInCombo(string fontName)
+    {
+        foreach (object item in FontCombo.Items)
+        {
+            if (item is string s && string.Equals(s, fontName, StringComparison.OrdinalIgnoreCase))
+            {
+                FontCombo.SelectedItem = item;
+                return;
+            }
+        }
+        SelectFontInCombo("Bahnschrift");
+    }
+
+    private void OnFontChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoading || _applyChange is null) return;
+        if (FontCombo.SelectedItem is string fontName && !string.IsNullOrWhiteSpace(fontName))
+        {
+            _applyChange(s => s.FontFamilyName = fontName);
+        }
+    }
+
+    private void OpenColorPopup(ActiveColorTarget target, FrameworkElement anchor, string currentHex)
+    {
+        _colorTarget = target;
+        ColorPopup.PlacementTarget = anchor;
+        ColorPicker.SetHex(currentHex);
+        ColorPopup.IsOpen = true;
+    }
+
+    private void OnLiveColorPicked(string hex)
+    {
+        switch (_colorTarget)
+        {
+            case ActiveColorTarget.Accent:
+                _applyChange(s => s.AccentHex = hex);
+                break;
+            case ActiveColorTarget.Text:
+                _applyChange(s =>
+                {
+                    s.FollowSystemColors = false;
+                    s.TextHex = hex;
+                });
+                break;
+            case ActiveColorTarget.Background:
+                _applyChange(s =>
+                {
+                    s.FollowSystemColors = false;
+                    s.BackgroundHex = hex;
+                });
+                break;
+        }
+    }
+
     private void BuildAccentPresetDots()
     {
         AccentSwatches.Children.Clear();
@@ -89,20 +194,20 @@ public partial class SettingsWindow : Window
             string capturedHex = hex;
             var btn = new System.Windows.Controls.Button
             {
-                Width = 20,
-                Height = 20,
-                Margin = new Thickness(0, 0, 5, 0),
+                Width = 18,
+                Height = 18,
+                Margin = new Thickness(0, 0, 4, 0),
                 Padding = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = $"{name} ({hex})",
                 Background = ParseBrush(hex),
-                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(90, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(100, 128, 128, 128)),
                 BorderThickness = new Thickness(1)
             };
 
             var template = new ControlTemplate(typeof(System.Windows.Controls.Button));
             var borderFactory = new FrameworkElementFactory(typeof(Border));
-            borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+            borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
             borderFactory.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
             borderFactory.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
             borderFactory.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding("BorderThickness") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
@@ -116,6 +221,7 @@ public partial class SettingsWindow : Window
 
     private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        ColorPopup.IsOpen = false;
         if (!_allowClose)
         {
             e.Cancel = true;
@@ -125,14 +231,14 @@ public partial class SettingsWindow : Window
 
     private void OnFormatChanged(object sender, RoutedEventArgs e)
     {
-        if (_isLoading) return;
+        if (_isLoading || _applyChange is null) return;
         bool use12h = Format12Btn.IsChecked == true;
         _applyChange(s => s.Use12Hour = use12h);
     }
 
     private void OnPositionChanged(object sender, RoutedEventArgs e)
     {
-        if (_isLoading) return;
+        if (_isLoading || _applyChange is null) return;
         ClockPosition pos = PosRightBtn.IsChecked == true
             ? ClockPosition.Right
             : PosBottomRightBtn.IsChecked == true
@@ -143,15 +249,16 @@ public partial class SettingsWindow : Window
 
     private void OnBgModeChanged(object sender, RoutedEventArgs e)
     {
-        if (_isLoading) return;
+        if (_isLoading || _applyChange is null) return;
         BackgroundMode mode = BgImageBtn.IsChecked == true ? BackgroundMode.Image : BackgroundMode.Solid;
         _applyChange(s => s.BackgroundMode = mode);
     }
 
     private void OnControlChanged(object sender, RoutedEventArgs e)
     {
-        if (_isLoading) return;
+        if (_isLoading || _applyChange is null) return;
         bool showSec = SecondsToggle.IsChecked == true;
+        bool blinkColon = BlinkColonToggle.IsChecked == true;
         bool showDate = DateToggle.IsChecked == true;
         bool pauseFs = PauseFullscreenToggle.IsChecked == true;
         bool pauseBat = PauseBatteryToggle.IsChecked == true;
@@ -159,15 +266,30 @@ public partial class SettingsWindow : Window
         _applyChange(s =>
         {
             s.ShowSeconds = showSec;
+            s.BlinkColon = blinkColon;
             s.ShowDate = showDate;
             s.PauseWhenFullscreenOrMaximized = pauseFs;
             s.PauseOnBattery = pauseBat;
         });
     }
 
+    private void OnCreditLinkNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = e.Uri.AbsoluteUri,
+                UseShellExecute = true
+            });
+        }
+        catch { }
+        e.Handled = true;
+    }
+
     private void OnSizeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_isLoading || SizeValueText is null) return;
+        if (_isLoading || _applyChange is null || SizeValueText is null) return;
         int pct = (int)Math.Round(e.NewValue);
         SizeValueText.Text = $"{pct}%";
         _applyChange(s => s.ScalePercent = pct);
@@ -175,7 +297,7 @@ public partial class SettingsWindow : Window
 
     private void OnStartupToggled(object sender, RoutedEventArgs e)
     {
-        if (_isLoading) return;
+        if (_isLoading || _setStartup is null) return;
         bool desired = StartupToggle.IsChecked == true;
         if (!_setStartup(desired))
         {
@@ -185,38 +307,20 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void OnPickAccentColor(object sender, RoutedEventArgs e)
-    {
-        string? hex = ShowColorDialog(_settings.AccentHex);
-        if (hex is not null)
-        {
-            _applyChange(s => s.AccentHex = hex);
-        }
-    }
+    private void OnPickAccentColor(object sender, RoutedEventArgs e) =>
+        OpenColorPopup(ActiveColorTarget.Accent, AccentPickerBtn, _settings.AccentHex);
 
-    private void OnPickTextColor(object sender, RoutedEventArgs e)
-    {
-        string? hex = ShowColorDialog(_settings.TextHex);
-        if (hex is not null)
-        {
-            _applyChange(s => s.TextHex = hex);
-        }
-    }
+    private void OnPickTextColor(object sender, RoutedEventArgs e) =>
+        OpenColorPopup(ActiveColorTarget.Text, TextPickerBtn, _settings.TextHex);
 
-    private void OnPickBackgroundColor(object sender, RoutedEventArgs e)
-    {
-        string? hex = ShowColorDialog(_settings.BackgroundHex);
-        if (hex is not null)
-        {
-            _applyChange(s => s.BackgroundHex = hex);
-        }
-    }
+    private void OnPickBackgroundColor(object sender, RoutedEventArgs e) =>
+        OpenColorPopup(ActiveColorTarget.Background, BgPickerBtn, _settings.BackgroundHex);
 
     private void OnChooseImage(object sender, RoutedEventArgs e)
     {
         using var dialog = new System.Windows.Forms.OpenFileDialog
         {
-            Title = "Choose Background Image",
+            Title = "Choose background image",
             Filter = "Image files (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|All files (*.*)|*.*",
             CheckFileExists = true
         };
@@ -245,24 +349,10 @@ public partial class SettingsWindow : Window
 
     private void OnExitWallpaper(object sender, RoutedEventArgs e) => _exitApp();
 
-    private void OnDoneClick(object sender, RoutedEventArgs e) => Hide();
-
-    private static string? ShowColorDialog(string currentHex)
+    private void OnDoneClick(object sender, RoutedEventArgs e)
     {
-        using var dialog = new System.Windows.Forms.ColorDialog
-        {
-            FullOpen = true,
-            AnyColor = true,
-            Color = System.Drawing.ColorTranslator.FromHtml(currentHex)
-        };
-
-        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-        {
-            System.Drawing.Color c = dialog.Color;
-            return $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-        }
-
-        return null;
+        ColorPopup.IsOpen = false;
+        Hide();
     }
 
     private static void UpdateSwatch(Border swatch, TextBlock hexText, string hex)
@@ -271,16 +361,16 @@ public partial class SettingsWindow : Window
         hexText.Text = hex.ToUpperInvariant();
     }
 
-    private static System.Windows.Media.SolidColorBrush ParseBrush(string hex)
+    private static SolidColorBrush ParseBrush(string hex)
     {
         try
         {
             var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
-            return new System.Windows.Media.SolidColorBrush(color);
+            return new SolidColorBrush(color);
         }
         catch
         {
-            return new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.White);
+            return new SolidColorBrush(Colors.White);
         }
     }
 }

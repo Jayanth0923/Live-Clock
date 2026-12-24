@@ -22,16 +22,19 @@ public sealed class ClockSettings
 {
     public bool Use12Hour { get; set; } = true;
     public bool ShowSeconds { get; set; } = false;
+    public bool BlinkColon { get; set; } = true;
     public bool ShowDate { get; set; } = true;
     public ClockPosition Position { get; set; } = ClockPosition.Center;
     public int ScalePercent { get; set; } = 100;
     public string AccentHex { get; set; } = "#FF000D";
+    public bool FollowSystemColors { get; set; } = true;
     public string TextHex { get; set; } = "#FFFFFF";
     public string BackgroundHex { get; set; } = "#000000";
+    public string FontFamilyName { get; set; } = "Bahnschrift";
     public BackgroundMode BackgroundMode { get; set; } = BackgroundMode.Solid;
     public string BackgroundImagePath { get; set; } = string.Empty;
     public bool PauseWhenFullscreenOrMaximized { get; set; } = true;
-    public bool PauseOnBattery { get; set; } = true;
+    public bool PauseOnBattery { get; set; } = false;
     public bool StartWithWindows { get; set; } = true;
 
     public static readonly int[] AllowedScales = [70, 85, 100, 120, 140];
@@ -44,6 +47,27 @@ public sealed class ClockSettings
         ("Amber", "#F59E0B"),
         ("Emerald", "#10B981")
     ];
+
+    public void ApplySystemBaseColors(bool isDark)
+    {
+        if (isDark)
+        {
+            BackgroundHex = "#000000";
+            TextHex = "#FFFFFF";
+        }
+        else
+        {
+            BackgroundHex = "#FFFFFF";
+            TextHex = "#000000";
+        }
+    }
+
+    public static ClockSettings CreateDefault()
+    {
+        var defaults = new ClockSettings();
+        defaults.ApplySystemBaseColors(SystemThemeHelper.IsSystemDarkMode());
+        return defaults;
+    }
 
     public void Normalize()
     {
@@ -62,6 +86,15 @@ public sealed class ClockSettings
         AccentHex = NormalizeHex(AccentHex, "#FF000D");
         TextHex = NormalizeHex(TextHex, "#FFFFFF");
         BackgroundHex = NormalizeHex(BackgroundHex, "#000000");
+
+        if (string.IsNullOrWhiteSpace(FontFamilyName))
+        {
+            FontFamilyName = "Bahnschrift";
+        }
+        else
+        {
+            FontFamilyName = FontFamilyName.Trim();
+        }
 
         if (BackgroundImagePath is null)
         {
@@ -117,6 +150,10 @@ public static class SettingsStore
                 if (loaded is not null)
                 {
                     loaded.Normalize();
+                    if (loaded.FollowSystemColors)
+                    {
+                        loaded.ApplySystemBaseColors(SystemThemeHelper.IsSystemDarkMode());
+                    }
                     // Keep startup setting synced if already registered; otherwise honor saved flag.
                     if (StartupManager.IsEnabled())
                     {
@@ -131,10 +168,7 @@ public static class SettingsStore
             // Fall back to defaults on unreadable or corrupted settings.
         }
 
-        return new ClockSettings
-        {
-            StartWithWindows = true
-        };
+        return ClockSettings.CreateDefault();
     }
 
     public static void Save(ClockSettings settings)

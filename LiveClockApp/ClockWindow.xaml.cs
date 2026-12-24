@@ -85,6 +85,12 @@ public partial class ClockWindow : Window
             _back.Foreground = brush;
         }
 
+        public void SetFontFamily(System.Windows.Media.FontFamily fontFamily)
+        {
+            _front.FontFamily = fontFamily;
+            _back.FontFamily = fontFamily;
+        }
+
         public void SetDigit(char next, bool animate)
         {
             string nextStr = next.ToString();
@@ -159,7 +165,7 @@ public partial class ClockWindow : Window
 
     private static readonly TimeSpan HourMinRollDuration = TimeSpan.FromMilliseconds(440);
     private static readonly TimeSpan SecondRollDuration = TimeSpan.FromMilliseconds(280);
-    private static readonly TimeSpan DimAnimationDuration = TimeSpan.FromMilliseconds(260);
+    private static readonly TimeSpan DimAnimationDuration = TimeSpan.FromMilliseconds(140);
     private static readonly TimeSpan WatchdogInterval = TimeSpan.FromSeconds(2);
 
     private readonly DispatcherTimer _clockTimer;
@@ -346,9 +352,9 @@ public partial class ClockWindow : Window
     {
         EvaluatePauseState();
 
-        // Check desktop attachment every ~6 seconds to stay behind icons after theme/wallpaper changes.
+        // Keep LiveClockHost immediately behind SHELLDLL_DefView on every watchdog tick (~2s).
         _watchdogTickCount++;
-        if (_watchdogTickCount >= 3)
+        if (_watchdogTickCount >= 1)
         {
             _watchdogTickCount = 0;
             if (DesktopLayerHelper.EnsureAttached(_hwnd))
@@ -426,7 +432,18 @@ public partial class ClockWindow : Window
             BgScrim.Visibility = Visibility.Collapsed;
         }
 
-        // Dynamic clock text color
+        // Dynamic clock font family (defaults to Bahnschrift)
+        string chosenFontName = string.IsNullOrWhiteSpace(_settings.FontFamilyName) ? "Bahnschrift" : _settings.FontFamilyName;
+        var activeFont = new System.Windows.Media.FontFamily($"{chosenFontName}, Bahnschrift, Segoe UI Variable Display, Segoe UI");
+        _slotH1.SetFontFamily(activeFont);
+        _slotH2.SetFontFamily(activeFont);
+        _slotM1.SetFontFamily(activeFont);
+        _slotM2.SetFontFamily(activeFont);
+        _slotS1.SetFontFamily(activeFont);
+        _slotS2.SetFontFamily(activeFont);
+        MeridiemText.FontFamily = activeFont;
+
+        // Dynamic clock text color (AM/PM uses AccentBrush via XAML DynamicResource)
         System.Windows.Media.Color txtColor = ParseMediaColor(_settings.TextHex, System.Windows.Media.Colors.White);
         var primaryBrush = CreateFrozenBrush(0xFF, txtColor.R, txtColor.G, txtColor.B);
         var secondaryBrush = CreateFrozenBrush(0xE6, txtColor.R, txtColor.G, txtColor.B);
@@ -436,7 +453,13 @@ public partial class ClockWindow : Window
         _slotM2.SetForeground(primaryBrush);
         _slotS1.SetForeground(secondaryBrush);
         _slotS2.SetForeground(secondaryBrush);
-        MeridiemText.Foreground = primaryBrush;
+
+        // Date line adapts smoothly to light/dark background luminance
+        double bgLum = (0.299 * bgColor.R + 0.587 * bgColor.G + 0.114 * bgColor.B) / 255.0;
+        bool lightBg = _settings.BackgroundMode == BackgroundMode.Solid && bgLum > 0.55;
+        DateLineText.Foreground = lightBg
+            ? CreateFrozenBrush(0xFF, 0x52, 0x56, 0x5E)
+            : CreateFrozenBrush(0xFF, 0x8A, 0x8E, 0x96);
 
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
         double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
@@ -484,22 +507,23 @@ public partial class ClockWindow : Window
         SlotS2.Margin = new Thickness(digitGap, 0, 0, 0);
 
         // Solid vivid circular ':' dots (0.145em diameter, 0.195em gap, 0.14em horizontal margin).
-        // Bahnschrift painted cap-height center sits 0.1114em above the BlockLineHeight box center.
+        // Compute vertical centering offset from the selected font's cap-height & baseline metrics.
+        (double colonShiftRatio, double meridiemBottomRatio) = GetFontVerticalMetrics(chosenFontName);
         double dotSize = Math.Max(6.0, fontSize * 0.145);
         double dotGap = fontSize * 0.195;
         double colonMarginH = fontSize * 0.14;
-        double colonShiftY = -fontSize * 0.1114;
+        double colonShiftY = -fontSize * colonShiftRatio;
 
         ConfigureColon(ColonHM, ColonHMDotTop, ColonHMDotBottom, dotSize, dotGap, colonMarginH, colonShiftY);
         ConfigureColon(ColonMS, ColonMSDotTop, ColonMSDotBottom, dotSize, dotGap, colonMarginH, colonShiftY);
 
         SecondsGroup.Visibility = _settings.ShowSeconds ? Visibility.Visible : Visibility.Collapsed;
 
-        // Baseline-aligned crisp white AM/PM matching rendered Bahnschrift digit baseline (0.1902em).
+        // Baseline-aligned accent-colored AM/PM matching rendered digit baseline.
         double meridiemFont = fontSize * 0.30;
         MeridiemText.FontSize = meridiemFont;
         MeridiemText.LineHeight = meridiemFont * 0.85;
-        MeridiemText.Margin = new Thickness(fontSize * 0.16, 0, 0, fontSize * 0.1902);
+        MeridiemText.Margin = new Thickness(fontSize * 0.16, 0, 0, fontSize * meridiemBottomRatio);
         MeridiemText.Visibility = _settings.Use12Hour ? Visibility.Visible : Visibility.Collapsed;
 
         // Centered uppercase date line with full solid accent underline bar (~90% width).
@@ -558,6 +582,31 @@ public partial class ClockWindow : Window
         }
     }
 
+    private static (double ColonShiftRatio, double MeridiemBottomRatio) GetFontVerticalMetrics(string fontName)
+    {
+        if (string.Equals(fontName, "Bahnschrift", StringComparison.OrdinalIgnoreCase))
+        {
+            // Pixel-measured via RenderTargetBitmap on WPF BlockLineHeight.
+            return (0.1114, 0.1902);
+        }
+
+        try
+        {
+            var ff = new System.Windows.Media.FontFamily(fontName);
+            var tf = new Typeface(ff, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+            if (tf.TryGetGlyphTypeface(out GlyphTypeface? gtf) && gtf is not null && gtf.Height > 0)
+            {
+                double visualCenter = (gtf.Baseline - (gtf.CapsHeight / 2.0)) / gtf.Height;
+                double shiftUp = Math.Clamp(0.5 - visualCenter, -0.1, 0.25);
+                double baselineFromBottom = Math.Clamp((gtf.Height - gtf.Baseline) / gtf.Height, 0.05, 0.30);
+                return (shiftUp, baselineFromBottom);
+            }
+        }
+        catch { }
+
+        return (0.06, 0.16);
+    }
+
     private static System.Windows.Media.Color ParseMediaColor(string hex, System.Windows.Media.Color fallback)
     {
         try
@@ -613,12 +662,20 @@ public partial class ClockWindow : Window
 
         _hasRenderedOnce = true;
 
-        bool isDim = (now.Second % 2) == 1;
-        double colonOpacity = isDim ? 0.22 : 1.0;
-        SetElementOpacity(ColonHM, colonOpacity, shouldAnimate);
-        if (_settings.ShowSeconds)
+        if (_settings.BlinkColon)
         {
-            SetElementOpacity(ColonMS, colonOpacity, shouldAnimate);
+            bool isDim = (now.Second % 2) == 1;
+            double colonOpacity = isDim ? 0.0 : 1.0;
+            SetElementOpacity(ColonHM, colonOpacity, shouldAnimate);
+            if (_settings.ShowSeconds)
+            {
+                SetElementOpacity(ColonMS, colonOpacity, shouldAnimate);
+            }
+        }
+        else
+        {
+            SetElementOpacity(ColonHM, 1.0, animate: false);
+            SetElementOpacity(ColonMS, 1.0, animate: false);
         }
 
         string dateKey = $"{now.Year}-{now.Month}-{now.Day}";

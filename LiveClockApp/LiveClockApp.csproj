@@ -9,10 +9,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\assets\app-icon.ico</ApplicationIcon>
     <AssemblyName>LiveClockApp</AssemblyName>
     <RootNamespace>LiveClockApp</RootNamespace>
     <Product>Live Clock Wallpaper</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\assets\app-icon.ico" Link="app-icon.ico" />
+  </ItemGroup>
 
 </Project>

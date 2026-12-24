@@ -86,10 +86,10 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- Baseline-aligned crisp white AM/PM label -->
+                    <!-- Baseline-aligned accent-colored AM/PM label -->
                     <TextBlock x:Name="MeridiemText"
                                Text="PM"
-                               Foreground="#FFFFFF"
+                               Foreground="{DynamicResource AccentBrush}"
                                FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
                                FontWeight="Bold"
                                HorizontalAlignment="Left"

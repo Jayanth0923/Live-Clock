@@ -103,6 +103,7 @@ public partial class App : System.Windows.Application
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         if (e.Args.Any(a => string.Equals(a, "--settings", StringComparison.OrdinalIgnoreCase)))
         {
@@ -114,6 +115,7 @@ public partial class App : System.Windows.Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
 
         _showSettingsWaitHandle?.Unregister(null);
         _showSettingsWaitHandle = null;
@@ -237,16 +239,31 @@ public partial class App : System.Windows.Application
     private void ResetSettingsToDefault()
     {
         bool keepStartup = _settings.StartWithWindows;
-        _settings = new ClockSettings
-        {
-            StartWithWindows = keepStartup
-        };
+        _settings = ClockSettings.CreateDefault();
+        _settings.StartWithWindows = keepStartup;
         ApplyAccentResources(_settings.AccentHex);
         _clockWindow?.ApplySettings(_settings);
         SettingsStore.Save(_settings);
         SyncMenuChecks();
         RefreshTrayIcon();
         _settingsWindow?.SyncFromSettings(_settings);
+    }
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_settings.FollowSystemColors)
+                {
+                    _settings.ApplySystemBaseColors(SystemThemeHelper.IsSystemDarkMode());
+                    _clockWindow?.ApplySettings(_settings);
+                    SettingsStore.Save(_settings);
+                    _settingsWindow?.SyncFromSettings(_settings);
+                }
+            });
+        }
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -388,7 +405,7 @@ public partial class App : System.Windows.Application
             itemExit
         ]);
 
-        _generatedIcon = CreateTrayIconGraphic(_settings.AccentHex);
+        _generatedIcon = LoadAppTrayIcon() ?? CreateTrayIconGraphic(_settings.AccentHex);
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
             Icon = _generatedIcon,
@@ -438,11 +455,22 @@ public partial class App : System.Windows.Application
 
     private void RefreshTrayIcon()
     {
-        if (_trayIcon is null) return;
-        Icon? oldIcon = _generatedIcon;
-        _generatedIcon = CreateTrayIconGraphic(_settings.AccentHex);
-        _trayIcon.Icon = _generatedIcon;
-        oldIcon?.Dispose();
+        // Keep the crisp branded app icon in the tray.
+    }
+
+    private static Icon? LoadAppTrayIcon()
+    {
+        try
+        {
+            var streamInfo = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/app-icon.ico"));
+            if (streamInfo?.Stream is not null)
+            {
+                using var s = streamInfo.Stream;
+                return new Icon(s, new System.Drawing.Size(32, 32));
+            }
+        }
+        catch { }
+        return null;
     }
 
     private static Bitmap CreateColorSwatch(string hex)

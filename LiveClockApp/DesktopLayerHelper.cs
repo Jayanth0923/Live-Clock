@@ -257,9 +257,6 @@ internal static class DesktopLayerHelper
             IntPtr defView = progman != IntPtr.Zero
                 ? NativeMethods.FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null)
                 : IntPtr.Zero;
-            IntPtr workerW = progman != IntPtr.Zero
-                ? NativeMethods.FindWindowEx(progman, IntPtr.Zero, "WorkerW", null)
-                : IntPtr.Zero;
 
             if (progman != AttachedProgman || defView == IntPtr.Zero || NativeMethods.GetParent(AttachedHost) != progman)
             {
@@ -267,41 +264,10 @@ internal static class DesktopLayerHelper
                 return true;
             }
 
-            if (workerW != IntPtr.Zero)
+            if (defView != IntPtr.Zero)
             {
-                bool foundHostBeforeWorker = false;
-                bool defViewIsAboveHost = false;
-
-                IntPtr cursor = NativeMethods.GetWindow(defView, NativeMethods.GW_HWNDNEXT);
-                while (cursor != IntPtr.Zero)
-                {
-                    if (cursor == AttachedHost)
-                    {
-                        defViewIsAboveHost = true;
-                        break;
-                    }
-                    if (cursor == workerW)
-                    {
-                        break;
-                    }
-                    cursor = NativeMethods.GetWindow(cursor, NativeMethods.GW_HWNDNEXT);
-                }
-
-                if (defViewIsAboveHost)
-                {
-                    cursor = NativeMethods.GetWindow(AttachedHost, NativeMethods.GW_HWNDNEXT);
-                    while (cursor != IntPtr.Zero)
-                    {
-                        if (cursor == workerW)
-                        {
-                            foundHostBeforeWorker = true;
-                            break;
-                        }
-                        cursor = NativeMethods.GetWindow(cursor, NativeMethods.GW_HWNDNEXT);
-                    }
-                }
-
-                if (!defViewIsAboveHost || !foundHostBeforeWorker)
+                IntPtr topWallpaperChild = NativeMethods.GetWindow(defView, NativeMethods.GW_HWNDNEXT);
+                if (topWallpaperChild != AttachedHost)
                 {
                     NativeMethods.SetWindowPos(
                         AttachedHost,
@@ -311,8 +277,11 @@ internal static class DesktopLayerHelper
                         0,
                         0,
                         NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+                    NativeMethods.ShowWindow(AttachedHost, NativeMethods.SW_SHOWNOACTIVATE);
+                    NativeMethods.UpdateWindow(AttachedHost);
                     ShellDefView = defView;
-                    DiagnosticsLog.Write("Watchdog restored host Z-order between SHELLDLL_DefView and WorkerW.");
+                    DiagnosticsLog.Write(
+                        $"Watchdog restored host directly behind SHELLDLL_DefView (was behind 0x{topWallpaperChild:X} '{NativeMethods.GetWindowClassName(topWallpaperChild)}').");
                     return true;
                 }
             }

@@ -11,10 +11,18 @@ namespace LiveClockSetup;
 
 public partial class SetupWindow : Window
 {
-    private const string AppVersion = "1.1.0";
+    private const string AppVersion = "1.2.0";
     private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string UninstallKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LiveClockWallpaper";
     private const string ValueName = "LiveClockWallpaper";
+
+    private static readonly string[] BundledFiles =
+    [
+        "LiveClockApp.exe",
+        "index.html",
+        "README.md",
+        "LICENSE"
+    ];
 
     private readonly string _installDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -22,7 +30,7 @@ public partial class SetupWindow : Window
         "LiveClockWallpaper");
 
     private readonly string _installedExePath;
-    private int _step;
+    private bool _finished;
 
     public SetupWindow()
     {
@@ -31,179 +39,138 @@ public partial class SetupWindow : Window
         _installedExePath = Path.Combine(_installDir, "LiveClockApp.exe");
         InstallPathText.Text = _installDir;
 
-        LicenseText.Text =
-            "MIT License\n\n" +
-            "Copyright (c) 2026 Mudduluru Jayanth\n\n" +
-            "Permission is hereby granted, free of charge, to any person obtaining a copy " +
-            "of this software and associated documentation files (the \"Software\"), to deal " +
-            "in the Software without restriction, including without limitation the rights " +
-            "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell " +
-            "copies of the Software, and to permit persons to whom the Software is " +
-            "furnished to do so, subject to the following conditions:\n\n" +
-            "The above copyright notice and this permission notice shall be included in all " +
-            "copies or substantial portions of the Software.\n\n" +
-            "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR " +
-            "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, " +
-            "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\n\n" +
-            "------------------------------------------------------------\n" +
-            "INSTALLATION TERMS\n" +
-            "------------------------------------------------------------\n" +
-            "• Installs strictly per-user into %LocalAppData%\\Programs\\LiveClockWallpaper (no administrator rights needed).\n" +
-            "• Optional auto-start registers HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\LiveClockWallpaper.\n" +
-            "• 100% offline: no telemetry, no background network calls, no ads.\n" +
-            "• Uninstall cleanly anytime from Windows Settings → Apps → Installed apps.";
+        SystemThemeHelper.ApplyToWindow(this);
+        SourceInitialized += (_, _) => SystemThemeHelper.ApplyTitleBarTheme(this, SystemThemeHelper.IsSystemDarkMode());
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
     }
 
-    private void OnAcceptChanged(object sender, RoutedEventArgs e)
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (_step == 0)
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
         {
-            NextBtn.IsEnabled = AcceptTermsCheck.IsChecked == true;
+            Dispatcher.BeginInvoke(() => SystemThemeHelper.ApplyToWindow(this));
         }
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Close();
 
-    private void OnBackClick(object sender, RoutedEventArgs e)
+    private void OnLicenseClick(object sender, RoutedEventArgs e)
     {
-        if (_step == 1)
+        string text = "MIT License — Copyright (c) 2026 Mudduluru Jayanth\n\nFull license text is installed to LICENSE in the app folder.";
+        try
         {
-            ShowStep(0);
+            using Stream? s = Assembly.GetExecutingAssembly().GetManifestResourceStream("LICENSE");
+            if (s is not null)
+            {
+                using var reader = new StreamReader(s);
+                text = reader.ReadToEnd();
+            }
         }
+        catch { }
+
+        MessageBox.Show(this, text, "MIT License", MessageBoxButton.OK, MessageBoxImage.None);
     }
 
-    private async void OnNextClick(object sender, RoutedEventArgs e)
+    private async void OnPrimaryClick(object sender, RoutedEventArgs e)
     {
-        if (_step == 0)
-        {
-            ShowStep(1);
-        }
-        else if (_step == 1)
-        {
-            await RunInstallAsync();
-        }
-        else if (_step == 3)
+        if (_finished)
         {
             Close();
+            return;
         }
-    }
 
-    private void ShowStep(int step)
-    {
-        _step = step;
-        StepLicense.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
-        StepOptions.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
-        StepProgress.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
-        StepFinish.Visibility = step == 3 ? Visibility.Visible : Visibility.Collapsed;
-
-        switch (step)
-        {
-            case 0:
-                StepSubtitle.Text = "Step 1 of 3 — License Agreement";
-                BackBtn.Visibility = Visibility.Collapsed;
-                CancelBtn.Visibility = Visibility.Visible;
-                NextBtn.Content = "Next";
-                NextBtn.IsEnabled = AcceptTermsCheck.IsChecked == true;
-                break;
-
-            case 1:
-                StepSubtitle.Text = "Step 2 of 3 — Installation Options";
-                BackBtn.Visibility = Visibility.Visible;
-                CancelBtn.Visibility = Visibility.Visible;
-                NextBtn.Content = "Install";
-                NextBtn.IsEnabled = true;
-                break;
-
-            case 2:
-                StepSubtitle.Text = "Installing Live Clock…";
-                BackBtn.Visibility = Visibility.Collapsed;
-                CancelBtn.Visibility = Visibility.Collapsed;
-                NextBtn.IsEnabled = false;
-                break;
-
-            case 3:
-                StepSubtitle.Text = "Step 3 of 3 — Complete";
-                BackBtn.Visibility = Visibility.Collapsed;
-                CancelBtn.Visibility = Visibility.Collapsed;
-                NextBtn.Content = "Finish";
-                NextBtn.IsEnabled = true;
-                break;
-        }
+        await RunInstallAsync();
     }
 
     private async Task RunInstallAsync()
     {
-        ShowStep(2);
-
         bool enableStartup = OptStartup.IsChecked == true;
         bool desktopShortcut = OptDesktopShortcut.IsChecked == true;
         bool startMenuShortcut = OptStartMenuShortcut.IsChecked == true;
         bool launchAfter = OptLaunchAfter.IsChecked == true;
 
+        OptionsView.Visibility = Visibility.Collapsed;
+        ProgressView.Visibility = Visibility.Visible;
+        CancelBtn.Visibility = Visibility.Collapsed;
+        LicenseLink.Visibility = Visibility.Collapsed;
+        PrimaryBtn.IsEnabled = false;
+
         try
         {
-            UpdateProgress(12, "Stopping any running instance…", "Closing previous Live Clock processes");
+            SetProgress(10, "Closing running instance…", string.Empty);
             await Task.Run(StopRunningInstances);
 
-            UpdateProgress(35, "Extracting application files…", _installedExePath);
-            await Task.Run(() => ExtractEmbeddedApp(_installedExePath));
+            for (int i = 0; i < BundledFiles.Length; i++)
+            {
+                string fileName = BundledFiles[i];
+                double pct = 20 + ((i + 1.0) / BundledFiles.Length) * 50;
+                SetProgress(pct, "Copying files…", fileName);
+                await Task.Run(() => ExtractResource(fileName, Path.Combine(_installDir, fileName)));
+            }
 
-            UpdateProgress(65, "Saving preferences…", "Configuring startup setting");
+            SetProgress(78, "Updating settings…", "settings.json");
             await Task.Run(() => UpdateSettingsStartupFlag(enableStartup));
 
-            UpdateProgress(78, "Configuring Windows startup…", enableStartup ? "Enabling auto-start on sign-in" : "Skipping auto-start");
+            SetProgress(86, "Registering with Windows…", enableStartup ? "Startup & Installed apps" : "Installed apps");
             await Task.Run(() => RegisterStartupAndUninstall(enableStartup));
 
-            UpdateProgress(90, "Creating shortcuts…", "Adding shortcuts");
+            SetProgress(94, "Creating shortcuts…", string.Empty);
             await Task.Run(() =>
             {
                 if (desktopShortcut)
                 {
-                    string path = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                        "Live Clock.lnk");
-                    CreateShortcut(path, _installedExePath, "--settings", "Live Clock Wallpaper Settings");
+                    CreateShortcut(
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Live Clock.lnk"),
+                        _installedExePath,
+                        "--settings",
+                        "Live Clock Wallpaper");
                 }
 
                 if (startMenuShortcut)
                 {
-                    string path = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                        "Live Clock.lnk");
-                    CreateShortcut(path, _installedExePath, "--settings", "Live Clock Wallpaper Settings");
+                    CreateShortcut(
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Live Clock.lnk"),
+                        _installedExePath,
+                        "--settings",
+                        "Live Clock Wallpaper");
                 }
             });
 
             if (launchAfter)
             {
-                UpdateProgress(96, "Launching Live Clock…", "Starting wallpaper and opening Settings");
+                SetProgress(98, "Starting Live Clock…", string.Empty);
                 LaunchInstalledApp();
             }
 
-            UpdateProgress(100, "Done", string.Empty);
+            SetProgress(100, "Done", string.Empty);
 
-            FinishMessage.Text = enableStartup
-                ? "Live Clock is installed and set to start automatically every time you sign in to Windows.\n\nClick the clock icon in the system tray (under ^) or use the Desktop shortcut anytime to customize colors, format, size, and background."
-                : "Live Clock is installed.\n\nYou can enable \"Start automatically with Windows\" anytime from the Settings window (click the tray icon or Desktop shortcut).";
+            DoneText.Text = enableStartup
+                ? $"Installed to {_installDir}\n\nAuto-start on Windows sign-in is enabled. Click the tray icon or Desktop shortcut anytime to open Settings."
+                : $"Installed to {_installDir}\n\nClick the tray icon or Desktop shortcut anytime to open Settings.";
 
-            ShowStep(3);
+            ProgressView.Visibility = Visibility.Collapsed;
+            DoneView.Visibility = Visibility.Visible;
+            PrimaryBtn.Content = "Close";
+            PrimaryBtn.IsEnabled = true;
+            _finished = true;
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                $"Installation failed:\n\n{ex.Message}",
-                "Live Clock Setup",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
-            ShowStep(1);
+            MessageBox.Show(this, $"Install failed:\n{ex.Message}", "Live Clock Setup", MessageBoxButton.OK, MessageBoxImage.Error);
+            ProgressView.Visibility = Visibility.Collapsed;
+            OptionsView.Visibility = Visibility.Visible;
+            CancelBtn.Visibility = Visibility.Visible;
+            LicenseLink.Visibility = Visibility.Visible;
+            PrimaryBtn.IsEnabled = true;
         }
     }
 
-    private void UpdateProgress(double value, string status, string detail)
+    private void SetProgress(double value, string status, string detail)
     {
-        InstallProgressBar.Value = value;
-        ProgressStatusText.Text = status;
-        ProgressDetailText.Text = detail;
+        ProgressBar.Value = value;
+        StatusText.Text = status;
+        DetailText.Text = detail;
     }
 
     private static void StopRunningInstances()
@@ -223,7 +190,7 @@ public partial class SetupWindow : Window
         }
     }
 
-    private static void ExtractEmbeddedApp(string destinationPath)
+    private static void ExtractResource(string resourceName, string destinationPath)
     {
         string? dir = Path.GetDirectoryName(destinationPath);
         if (!string.IsNullOrWhiteSpace(dir))
@@ -232,8 +199,8 @@ public partial class SetupWindow : Window
         }
 
         Assembly asm = Assembly.GetExecutingAssembly();
-        using Stream? res = asm.GetManifestResourceStream("LiveClockApp.exe")
-            ?? throw new InvalidOperationException("Embedded LiveClockApp.exe payload was not found inside the installer.");
+        using Stream? res = asm.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException($"Missing embedded file: {resourceName}");
 
         string tempPath = destinationPath + ".tmp";
         using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -273,7 +240,6 @@ public partial class SetupWindow : Window
 
     private void RegisterStartupAndUninstall(bool enableStartup)
     {
-        // Startup Run entry (HKCU — no admin rights needed).
         using (RegistryKey? runKey = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true)
             ?? Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true))
         {
@@ -290,7 +256,6 @@ public partial class SetupWindow : Window
             }
         }
 
-        // Windows Settings -> Apps -> Installed apps entry.
         using (RegistryKey? uninstallKey = Registry.CurrentUser.CreateSubKey(UninstallKeyPath, writable: true))
         {
             if (uninstallKey is not null)
