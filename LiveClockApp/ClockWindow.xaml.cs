@@ -67,8 +67,8 @@ public partial class ClockWindow : Window
 
         public void ConfigureSize(double fontSize)
         {
-            double slotWidth = fontSize * 0.59;
-            double slotHeight = fontSize * 1.04;
+            double slotWidth = fontSize * 0.62;
+            double slotHeight = fontSize * 1.02;
             _host.Width = slotWidth;
             _host.Height = slotHeight;
             _travel = fontSize * 0.72;
@@ -77,6 +77,12 @@ public partial class ClockWindow : Window
             _front.LineHeight = fontSize;
             _back.FontSize = fontSize;
             _back.LineHeight = fontSize;
+        }
+
+        public void SetForeground(System.Windows.Media.Brush brush)
+        {
+            _front.Foreground = brush;
+            _back.Foreground = brush;
         }
 
         public void SetDigit(char next, bool animate)
@@ -143,11 +149,13 @@ public partial class ClockWindow : Window
     private static readonly System.Windows.Media.FontFamily DisplayFont =
         new("Bahnschrift, Segoe UI Variable Display, Segoe UI");
 
-    private static readonly System.Windows.Media.SolidColorBrush PrimaryDigitBrush =
-        CreateFrozenBrush(0xFF, 0xF2, 0xF4, 0xF7);
+    private static readonly System.Windows.Media.SolidColorBrush DefaultPrimaryDigitBrush =
+        CreateFrozenBrush(0xFF, 0xFF, 0xFF, 0xFF);
 
-    private static readonly System.Windows.Media.SolidColorBrush SecondaryDigitBrush =
-        CreateFrozenBrush(0xDC, 0xF2, 0xF4, 0xF7);
+    private static readonly System.Windows.Media.SolidColorBrush DefaultSecondaryDigitBrush =
+        CreateFrozenBrush(0xE6, 0xFF, 0xFF, 0xFF);
+
+    private string _appliedBgImagePath = string.Empty;
 
     private static readonly TimeSpan HourMinRollDuration = TimeSpan.FromMilliseconds(440);
     private static readonly TimeSpan SecondRollDuration = TimeSpan.FromMilliseconds(280);
@@ -178,12 +186,12 @@ public partial class ClockWindow : Window
     {
         InitializeComponent();
 
-        _slotH1 = new DigitSlot(SlotH1, PrimaryDigitBrush, HourMinRollDuration);
-        _slotH2 = new DigitSlot(SlotH2, PrimaryDigitBrush, HourMinRollDuration);
-        _slotM1 = new DigitSlot(SlotM1, PrimaryDigitBrush, HourMinRollDuration);
-        _slotM2 = new DigitSlot(SlotM2, PrimaryDigitBrush, HourMinRollDuration);
-        _slotS1 = new DigitSlot(SlotS1, SecondaryDigitBrush, SecondRollDuration);
-        _slotS2 = new DigitSlot(SlotS2, SecondaryDigitBrush, SecondRollDuration);
+        _slotH1 = new DigitSlot(SlotH1, DefaultPrimaryDigitBrush, HourMinRollDuration);
+        _slotH2 = new DigitSlot(SlotH2, DefaultPrimaryDigitBrush, HourMinRollDuration);
+        _slotM1 = new DigitSlot(SlotM1, DefaultPrimaryDigitBrush, HourMinRollDuration);
+        _slotM2 = new DigitSlot(SlotM2, DefaultPrimaryDigitBrush, HourMinRollDuration);
+        _slotS1 = new DigitSlot(SlotS1, DefaultSecondaryDigitBrush, SecondRollDuration);
+        _slotS2 = new DigitSlot(SlotS2, DefaultSecondaryDigitBrush, SecondRollDuration);
 
         _settings = settings;
         _taskbarCreatedMsg = NativeMethods.RegisterWindowMessage("TaskbarCreated");
@@ -378,6 +386,58 @@ public partial class ClockWindow : Window
 
     private void ApplyLayoutAndTypography()
     {
+        // Dynamic background color / custom image
+        System.Windows.Media.Color bgColor = ParseMediaColor(_settings.BackgroundHex, System.Windows.Media.Colors.Black);
+        var bgBrush = new System.Windows.Media.SolidColorBrush(bgColor);
+        bgBrush.Freeze();
+        Background = bgBrush;
+        RootGrid.Background = bgBrush;
+
+        if (_settings.BackgroundMode == BackgroundMode.Image &&
+            !string.IsNullOrWhiteSpace(_settings.BackgroundImagePath) &&
+            System.IO.File.Exists(_settings.BackgroundImagePath))
+        {
+            if (!string.Equals(_appliedBgImagePath, _settings.BackgroundImagePath, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bmp.UriSource = new Uri(_settings.BackgroundImagePath, UriKind.Absolute);
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    BgImageElement.Source = bmp;
+                    _appliedBgImagePath = _settings.BackgroundImagePath;
+                }
+                catch
+                {
+                    BgImageElement.Source = null;
+                    _appliedBgImagePath = string.Empty;
+                }
+            }
+            bool hasImage = BgImageElement.Source is not null;
+            BgImageElement.Visibility = hasImage ? Visibility.Visible : Visibility.Collapsed;
+            BgScrim.Visibility = hasImage ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else
+        {
+            BgImageElement.Visibility = Visibility.Collapsed;
+            BgScrim.Visibility = Visibility.Collapsed;
+        }
+
+        // Dynamic clock text color
+        System.Windows.Media.Color txtColor = ParseMediaColor(_settings.TextHex, System.Windows.Media.Colors.White);
+        var primaryBrush = CreateFrozenBrush(0xFF, txtColor.R, txtColor.G, txtColor.B);
+        var secondaryBrush = CreateFrozenBrush(0xE6, txtColor.R, txtColor.G, txtColor.B);
+        _slotH1.SetForeground(primaryBrush);
+        _slotH2.SetForeground(primaryBrush);
+        _slotM1.SetForeground(primaryBrush);
+        _slotM2.SetForeground(primaryBrush);
+        _slotS1.SetForeground(secondaryBrush);
+        _slotS2.SetForeground(secondaryBrush);
+        MeridiemText.Foreground = primaryBrush;
+
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
         double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
         double scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
@@ -406,8 +466,8 @@ public partial class ClockWindow : Window
         double clampedGapScale = Math.Clamp(clockScale, 0.82, 1.18);
         double clampedDateScale = Math.Clamp(clockScale, 0.88, 1.18);
 
-        // Match index.html: clamp(2.8rem, min(8.8vw, 15.5vh), 11.5rem) * scale
-        double baseFontSize = Math.Clamp(Math.Min(workW * 0.088, workH * 0.155), 44.8, 184.0);
+        // Match index.html hero proportions: clamp(3.2rem, min(11.5vw, 20vh), 14.5rem) * scale
+        double baseFontSize = Math.Clamp(Math.Min(workW * 0.115, workH * 0.20), 51.2, 232.0);
         double fontSize = baseFontSize * clockScale;
 
         _slotH1.ConfigureSize(fontSize);
@@ -417,39 +477,41 @@ public partial class ClockWindow : Window
         _slotS1.ConfigureSize(fontSize);
         _slotS2.ConfigureSize(fontSize);
 
-        // Slight spacing between paired digits matching CSS gap: 0.015em.
-        double digitGap = fontSize * 0.015;
+        // Balanced digit pair gap matching reference image (0.06em).
+        double digitGap = fontSize * 0.06;
         SlotH2.Margin = new Thickness(digitGap, 0, 0, 0);
         SlotM2.Margin = new Thickness(digitGap, 0, 0, 0);
         SlotS2.Margin = new Thickness(digitGap, 0, 0, 0);
 
-        // Matching blinking red ':' colons (0.11em dots, 0.175em gap, 0.11em horizontal margin).
-        double dotSize = Math.Max(5.0, fontSize * 0.11);
-        double dotGap = fontSize * 0.175;
-        double colonMarginH = fontSize * 0.11;
-        double colonOffsetY = -fontSize * 0.02;
+        // Solid vivid circular ':' dots (0.145em diameter, 0.195em gap, 0.14em horizontal margin).
+        // Bahnschrift painted cap-height center sits 0.1114em above the BlockLineHeight box center.
+        double dotSize = Math.Max(6.0, fontSize * 0.145);
+        double dotGap = fontSize * 0.195;
+        double colonMarginH = fontSize * 0.14;
+        double colonShiftY = -fontSize * 0.1114;
 
-        ConfigureColon(ColonHM, ColonHMDotTop, ColonHMDotBottom, dotSize, dotGap, colonMarginH, colonOffsetY);
-        ConfigureColon(ColonMS, ColonMSDotTop, ColonMSDotBottom, dotSize, dotGap, colonMarginH, colonOffsetY);
+        ConfigureColon(ColonHM, ColonHMDotTop, ColonHMDotBottom, dotSize, dotGap, colonMarginH, colonShiftY);
+        ConfigureColon(ColonMS, ColonMSDotTop, ColonMSDotBottom, dotSize, dotGap, colonMarginH, colonShiftY);
 
         SecondsGroup.Visibility = _settings.ShowSeconds ? Visibility.Visible : Visibility.Collapsed;
 
-        // 12h meridiem aligned neatly near the top cap-line to the right of seconds/minutes.
-        MeridiemText.FontSize = fontSize * 0.165;
-        MeridiemText.Margin = new Thickness(fontSize * 0.24, fontSize * 0.15, 0, 0);
+        // Baseline-aligned crisp white AM/PM matching rendered Bahnschrift digit baseline (0.1902em).
+        double meridiemFont = fontSize * 0.30;
+        MeridiemText.FontSize = meridiemFont;
+        MeridiemText.LineHeight = meridiemFont * 0.85;
+        MeridiemText.Margin = new Thickness(fontSize * 0.16, 0, 0, fontSize * 0.1902);
         MeridiemText.Visibility = _settings.Use12Hour ? Visibility.Visible : Visibility.Collapsed;
 
-        // Borderless day/date line with red underline directly under weekday.
-        double dateGap = Math.Clamp(workH * 0.022, 14.0, 28.0) * clampedGapScale;
-        double dateFont = Math.Clamp(Math.Min(workW * 0.011, workH * 0.020) * clampedDateScale, 12.8, 18.0);
+        // Centered uppercase date line with full solid accent underline bar (~90% width).
+        double dateGap = Math.Clamp(workH * 0.019, 12.0, 23.0) * clampedGapScale;
+        double dateFont = Math.Clamp(Math.Min(workW * 0.015, workH * 0.027) * clampedDateScale, 13.1, 23.2);
         DateLine.Margin = new Thickness(0, dateGap, 0, 0);
         DateLine.Visibility = _settings.ShowDate ? Visibility.Visible : Visibility.Collapsed;
 
-        WeekdayText.FontSize = dateFont;
-        WeekdayUnderline.Margin = new Thickness(0, Math.Max(3.0, dateFont * 0.22), 0, 0);
-        DateSepText.FontSize = dateFont;
-        DateSepText.Margin = new Thickness(dateFont * 0.65, 0, dateFont * 0.65, 0);
-        DateText.FontSize = dateFont;
+        DateLineText.FontSize = dateFont;
+        DateUnderline.Height = Math.Clamp(dateFont * 0.17, 2.0, 3.5);
+        double underlineInset = dateFont * 0.85;
+        DateUnderline.Margin = new Thickness(underlineInset, Math.Max(5.0, dateFont * 0.34), underlineInset, 0);
 
         // Apply WorkingArea insets so the clock never slips behind the taskbar.
         double padH = Math.Clamp(workW * 0.06, 32, 96);
@@ -457,20 +519,19 @@ public partial class ClockWindow : Window
 
         switch (_settings.Position)
         {
-            case ClockPosition.Center:
-                SetVignetteCenter(0.50, 0.50);
+            case ClockPosition.Right:
+                double rightPad = Math.Clamp(workW * 0.11, 40, 200);
                 StageGrid.Margin = new Thickness(
                     workLeftInset + padH,
                     workTopInset + padV,
-                    workRightInset + padH,
+                    workRightInset + rightPad,
                     workBottomInset + padV);
-                ClockCard.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+                ClockCard.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
                 ClockCard.VerticalAlignment = System.Windows.VerticalAlignment.Center;
                 DateLine.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
                 break;
 
             case ClockPosition.BottomRight:
-                SetVignetteCenter(0.78, 0.78);
                 double brRight = Math.Clamp(workW * 0.055, 36, 80);
                 double brBottom = Math.Clamp(workH * 0.055, 34, 64);
                 StageGrid.Margin = new Thickness(
@@ -483,19 +544,29 @@ public partial class ClockWindow : Window
                 DateLine.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
                 break;
 
-            case ClockPosition.Right:
+            case ClockPosition.Center:
             default:
-                SetVignetteCenter(0.68, 0.50);
-                double rightPad = Math.Clamp(workW * 0.11, 40, 200);
                 StageGrid.Margin = new Thickness(
                     workLeftInset + padH,
                     workTopInset + padV,
-                    workRightInset + rightPad,
+                    workRightInset + padH,
                     workBottomInset + padV);
-                ClockCard.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+                ClockCard.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
                 ClockCard.VerticalAlignment = System.Windows.VerticalAlignment.Center;
                 DateLine.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
                 break;
+        }
+    }
+
+    private static System.Windows.Media.Color ParseMediaColor(string hex, System.Windows.Media.Color fallback)
+    {
+        try
+        {
+            return (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+        }
+        catch
+        {
+            return fallback;
         }
     }
 
@@ -506,21 +577,15 @@ public partial class ClockWindow : Window
         double dotSize,
         double dotGap,
         double marginH,
-        double offsetY)
+        double shiftY)
     {
         topDot.Width = dotSize;
         topDot.Height = dotSize;
         bottomDot.Width = dotSize;
         bottomDot.Height = dotSize;
         bottomDot.Margin = new Thickness(0, dotGap, 0, 0);
-        panel.Margin = new Thickness(marginH, offsetY, marginH, 0);
-    }
-
-    private void SetVignetteCenter(double x, double y)
-    {
-        var center = new System.Windows.Point(x, y);
-        VignetteBrush.Center = center;
-        VignetteBrush.GradientOrigin = center;
+        panel.Margin = new Thickness(marginH, 0, marginH, 0);
+        panel.RenderTransform = new TranslateTransform(0, shiftY);
     }
 
     private void RenderClock(DateTime now, bool animate)
@@ -549,7 +614,7 @@ public partial class ClockWindow : Window
         _hasRenderedOnce = true;
 
         bool isDim = (now.Second % 2) == 1;
-        double colonOpacity = isDim ? 0.20 : 1.0;
+        double colonOpacity = isDim ? 0.22 : 1.0;
         SetElementOpacity(ColonHM, colonOpacity, shouldAnimate);
         if (_settings.ShowSeconds)
         {
@@ -560,8 +625,9 @@ public partial class ClockWindow : Window
         if (dateKey != _lastDateKey)
         {
             _lastDateKey = dateKey;
-            WeekdayText.Text = now.ToString("dddd", CultureInfo.InvariantCulture).ToUpperInvariant();
-            DateText.Text = now.ToString("MMM d, yyyy", CultureInfo.InvariantCulture).ToUpperInvariant();
+            string dayName = now.ToString("dddd", CultureInfo.InvariantCulture).ToUpperInvariant();
+            string datePart = now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant();
+            DateLineText.Text = $"{dayName} - {datePart}";
         }
     }
 

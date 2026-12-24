@@ -7,17 +7,17 @@
   <style>
     :root {
       --bg-base: #000000;
-      --text-primary: #F2F4F7;
-      --text-secondary: rgba(242, 244, 247, 0.72);
-      --text-muted: rgba(242, 244, 247, 0.46);
-      --accent: #FF1F3A;
-      --accent-rgb: 255, 31, 58;
+      --text-primary: #FFFFFF;
+      --text-secondary: rgba(255, 255, 255, 0.56);
+      --text-muted: rgba(255, 255, 255, 0.44);
+      --accent: #FF000D;
+      --accent-rgb: 255, 0, 13;
       --clock-scale: 1;
-      --vignette-x: 68%;
+      --vignette-x: 50%;
       --vignette-y: 50%;
       --font-display: 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
       --font-mono: 'Cascadia Mono', 'Consolas', monospace;
-      --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      --font-sans: 'Bahnschrift', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
     }
 
     *, *::before, *::after {
@@ -47,13 +47,7 @@
     }
 
     .bg-solid {
-      background:
-        radial-gradient(
-          ellipse 80% 72% at var(--vignette-x) var(--vignette-y),
-          #040405 0%,
-          #010101 42%,
-          #000000 78%
-        );
+      background: #000000;
       transition: opacity 0.45s ease;
     }
 
@@ -133,7 +127,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: calc(clamp(0.9rem, 2.2vh, 1.85rem) * clamp(0.82, var(--clock-scale), 1.18));
+      gap: calc(clamp(0.75rem, 1.9vh, 1.45rem) * clamp(0.82, var(--clock-scale), 1.18));
       max-width: calc(100vw - 3rem);
       transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -147,14 +141,15 @@
       display: flex;
       align-items: center;
       font-family: var(--font-display);
+      font-variation-settings: "wdth" 100, "wght" 700;
       font-variant-numeric: tabular-nums lining-nums;
       font-feature-settings: "tnum" 1, "lnum" 1;
-      font-size: calc(clamp(2.8rem, min(8.8vw, 15.5vh), 11.5rem) * var(--clock-scale));
+      font-size: calc(clamp(3.2rem, min(11.5vw, 20vh), 14.5rem) * var(--clock-scale));
       font-weight: 700;
       line-height: 1;
-      letter-spacing: 0.01em;
+      letter-spacing: 0.03em;
       color: var(--text-primary);
-      text-shadow: 0 8px 40px rgba(0, 0, 0, 0.72);
+      text-shadow: none;
       white-space: nowrap;
     }
 
@@ -163,14 +158,14 @@
       align-items: center;
       justify-content: center;
       line-height: 1;
-      gap: 0.015em;
+      gap: 0.06em;
     }
 
     .digit-slot {
       position: relative;
       display: inline-block;
-      width: 0.59em;
-      height: 1.04em;
+      width: 0.62em;
+      height: 1.02em;
       overflow: hidden;
       text-align: center;
       vertical-align: middle;
@@ -234,25 +229,25 @@
       justify-content: center;
       align-items: center;
       align-self: center;
-      gap: 0.175em;
-      margin: 0 0.11em;
+      gap: 0.195em;
+      margin: 0 0.14em;
       transform: translateY(-0.02em);
       transition: opacity 0.26s ease;
     }
 
     .colon-dot {
       display: block;
-      width: 0.11em;
-      height: 0.11em;
-      min-width: 5px;
-      min-height: 5px;
+      width: 0.145em;
+      height: 0.145em;
+      min-width: 6px;
+      min-height: 6px;
       border-radius: 50%;
       background-color: var(--accent);
-      box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.7);
+      box-shadow: none;
     }
 
     .colon.is-dim {
-      opacity: 0.2;
+      opacity: 0.22;
     }
 
     /* Full inline seconds group matching hours & minutes with ':' colon */
@@ -267,44 +262,60 @@
     }
 
     .seconds-group .digits {
-      color: rgba(242, 244, 247, 0.86);
+      color: rgba(255, 255, 255, 0.9);
     }
 
+    /* Baseline-aligned crisp white AM/PM label matching reference image */
     .meridiem {
-      align-self: flex-start;
-      margin-left: 0.28em;
-      margin-top: 0.95em;
-      font-family: var(--font-sans);
-      font-size: 0.165em;
+      align-self: flex-end;
+      margin-left: 0.22em;
+      margin-bottom: 0.53em;
+      font-family: var(--font-display);
+      font-variation-settings: "wdth" 100, "wght" 700;
+      font-size: 0.30em;
       font-weight: 700;
-      letter-spacing: 0.18em;
+      letter-spacing: 0.06em;
       line-height: 1;
       text-transform: uppercase;
-      color: var(--text-muted);
+      color: var(--text-primary);
     }
 
     .meridiem[hidden] {
       display: none;
     }
 
-    /* Date & weekday line (borderless, no dot, red underline under day) */
+    /* Centered date & weekday line with full red underline bar directly beneath */
     .date-pill {
+      position: relative;
       display: inline-flex;
-      align-items: baseline;
-      gap: 0.7em;
-      padding: 0;
+      align-items: center;
+      justify-content: center;
+      padding: 0 0 0.55em;
       background: none;
       border: none;
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
       box-shadow: none;
       font-family: var(--font-sans);
-      font-size: clamp(0.8rem, calc(min(1.1vw, 2vh) * clamp(0.88, var(--clock-scale), 1.18)), 1.12rem);
-      font-weight: 600;
+      font-variation-settings: "wdth" 100, "wght" 400;
+      font-size: clamp(0.82rem, calc(min(1.5vw, 2.7vh) * clamp(0.88, var(--clock-scale), 1.18)), 1.45rem);
+      font-weight: 400;
       letter-spacing: 0.14em;
       text-transform: uppercase;
-      color: var(--text-secondary);
+      color: #8A8E96;
       white-space: nowrap;
+    }
+
+    .date-pill::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: 90%;
+      height: clamp(2px, 0.17em, 3.5px);
+      background-color: var(--accent);
+      border-radius: 1px;
     }
 
     .date-pill[hidden] {
@@ -312,15 +323,12 @@
     }
 
     #weekday {
-      color: var(--text-primary);
-      padding-bottom: 0.24em;
-      border-bottom: 2px solid var(--accent);
-      box-shadow: 0 3px 12px -4px rgba(var(--accent-rgb), 0.55);
+      color: inherit;
     }
 
     .date-sep {
-      color: var(--text-muted);
-      opacity: 0.6;
+      color: inherit;
+      margin: 0 0.45em;
     }
 
     /* Settings trigger (low-opacity corner icon, brightens on hover) */
@@ -732,7 +740,7 @@
     }
   </style>
 </head>
-<body data-position="right" data-bg-mode="solid">
+<body data-position="center" data-bg-mode="solid">
   <div class="bg-layer bg-solid" aria-hidden="true"></div>
   <div class="bg-layer bg-image" id="bgImage" aria-hidden="true"></div>
 
@@ -751,7 +759,7 @@
           <span class="digit-slot" id="m1"><span class="digit-char">0</span></span>
           <span class="digit-slot" id="m2"><span class="digit-char">0</span></span>
         </span>
-        <span class="seconds-group" id="secondsWrap">
+        <span class="seconds-group" id="secondsWrap" hidden>
           <span class="colon" id="colonSec" aria-hidden="true">
             <span class="colon-dot"></span>
             <span class="colon-dot"></span>
@@ -761,13 +769,11 @@
             <span class="digit-slot" id="s2"><span class="digit-char">0</span></span>
           </span>
         </span>
-        <span class="meridiem" id="meridiem" hidden>AM</span>
+        <span class="meridiem" id="meridiem">PM</span>
       </time>
 
       <div class="date-pill" id="datePill">
-        <span id="weekday">Tuesday</span>
-        <span class="date-sep" aria-hidden="true">&middot;</span>
-        <span id="dateText">Dec 22, 2026</span>
+        <span id="weekday">TUESDAY</span><span class="date-sep" aria-hidden="true">-</span><span id="dateText">22 DECEMBER 2026</span>
       </div>
     </section>
   </main>
@@ -799,8 +805,8 @@
       <div class="control-row">
         <span class="control-label">Format</span>
         <div class="segmented" role="group" aria-label="Time format">
-          <button type="button" class="seg-btn" data-format="12h" aria-pressed="false">12h</button>
-          <button type="button" class="seg-btn" data-format="24h" aria-pressed="true">24h</button>
+          <button type="button" class="seg-btn" data-format="12h" aria-pressed="true">12h</button>
+          <button type="button" class="seg-btn" data-format="24h" aria-pressed="false">24h</button>
         </div>
       </div>
 
@@ -808,7 +814,7 @@
       <div class="control-row">
         <label class="control-label" for="toggleSeconds">Seconds</label>
         <span class="switch">
-          <input type="checkbox" id="toggleSeconds" checked>
+          <input type="checkbox" id="toggleSeconds">
           <span class="switch-track" aria-hidden="true"></span>
         </span>
       </div>
@@ -826,8 +832,8 @@
       <div class="control-stack">
         <span class="control-label">Position</span>
         <div class="segmented full" role="group" aria-label="Position presets">
-          <button type="button" class="seg-btn" data-pos="center" aria-pressed="false">Center</button>
-          <button type="button" class="seg-btn" data-pos="right" aria-pressed="true">Right</button>
+          <button type="button" class="seg-btn" data-pos="center" aria-pressed="true">Center</button>
+          <button type="button" class="seg-btn" data-pos="right" aria-pressed="false">Right</button>
           <button type="button" class="seg-btn" data-pos="bottom-right" aria-pressed="false">Bottom-Right</button>
         </div>
       </div>
@@ -845,8 +851,8 @@
       <div class="control-row">
         <label class="control-label" for="accentPicker">Accent</label>
         <label class="color-pill" for="accentPicker">
-          <input class="color-input" type="color" id="accentPicker" value="#FF1F3A">
-          <span class="color-hex" id="accentHex">#FF1F3A</span>
+          <input class="color-input" type="color" id="accentPicker" value="#FF000D">
+          <span class="color-hex" id="accentHex">#FF000D</span>
         </label>
       </div>
 
@@ -871,21 +877,21 @@
     (function () {
       'use strict';
 
-      var STORAGE_KEY = 'live-clock-settings-v1';
+      var STORAGE_KEY = 'live-clock-settings-v2';
       var DEFAULTS = {
-        format: '24h',
-        showSeconds: true,
+        format: '12h',
+        showSeconds: false,
         showDate: true,
-        position: 'right',
+        position: 'center',
         scale: 1,
-        accent: '#FF1F3A',
+        accent: '#FF000D',
         bgMode: 'solid',
         bgImage: ''
       };
 
       var VALID_POSITIONS = { center: true, right: true, 'bottom-right': true };
       var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
       var els = {
         body: document.body,
@@ -1006,7 +1012,7 @@
         }
 
         return {
-          format: parsed.format === '12h' ? '12h' : '24h',
+          format: parsed.format === '24h' ? '24h' : (parsed.format === '12h' ? '12h' : DEFAULTS.format),
           showSeconds: typeof parsed.showSeconds === 'boolean' ? parsed.showSeconds : DEFAULTS.showSeconds,
           showDate: typeof parsed.showDate === 'boolean' ? parsed.showDate : DEFAULTS.showDate,
           position: VALID_POSITIONS[parsed.position] ? parsed.position : DEFAULTS.position,
@@ -1141,8 +1147,8 @@
         var dateKey = y + '-' + mo + '-' + d;
         if (dateKey !== lastDateKey) {
           lastDateKey = dateKey;
-          els.weekday.textContent = WEEKDAYS[now.getDay()];
-          els.dateText.textContent = MONTHS[mo] + ' ' + d + ', ' + y;
+          els.weekday.textContent = WEEKDAYS[now.getDay()].toUpperCase();
+          els.dateText.textContent = d + ' ' + MONTHS[mo].toUpperCase() + ' ' + y;
         }
 
         els.timeDisplay.setAttribute(

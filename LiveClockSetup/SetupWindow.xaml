@@ -1,0 +1,316 @@
+<Window x:Class="LiveClockSetup.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Live Clock Setup — v1.1.0"
+        Width="540"
+        Height="510"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        Background="#0B0C0E"
+        Foreground="#F2F4F7"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="AccentBrush" Color="#FF000D" />
+
+        <Style x:Key="ActionBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="#1B1E24" />
+            <Setter Property="BorderBrush" Value="#2D323C" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#E4E7EC" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="18,8" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#252932" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.42" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryBtn" TargetType="Button" BasedOn="{StaticResource ActionBtn}">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="OptionCheck" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E4E7EC" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0"
+                Background="#0F1115"
+                BorderBrush="#1E2128"
+                BorderThickness="0,0,0,1"
+                Padding="24,18">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="11" Height="11" Fill="{StaticResource AccentBrush}" Margin="0,0,12,0" />
+                    <StackPanel>
+                        <TextBlock Text="LIVE CLOCK SETUP"
+                                   FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
+                                   FontSize="20"
+                                   FontWeight="Bold"
+                                   Foreground="#FFFFFF" />
+                        <TextBlock x:Name="StepSubtitle"
+                                   Text="Step 1 of 3 — License Agreement"
+                                   FontSize="12"
+                                   Foreground="#8A909D"
+                                   Margin="0,1,0,0" />
+                    </StackPanel>
+                </StackPanel>
+                <Border HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Background="#1A1D24"
+                        BorderBrush="#292D36"
+                        BorderThickness="1"
+                        CornerRadius="999"
+                        Padding="10,3">
+                    <TextBlock Text="v1.1.0"
+                               FontFamily="Cascadia Mono, Consolas"
+                               FontSize="11"
+                               Foreground="#9CA2AE" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Step Content Area -->
+        <Grid Grid.Row="1" Margin="24,20">
+
+            <!-- STEP 1: License & Terms -->
+            <Grid x:Name="StepLicense" Visibility="Visible">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Text="Please review and accept the license agreement to install Live Clock Wallpaper on this computer."
+                           TextWrapping="Wrap"
+                           FontSize="13"
+                           Foreground="#C4C9D4"
+                           Margin="0,0,0,12" />
+
+                <Border Grid.Row="1"
+                        Background="#121418"
+                        BorderBrush="#232730"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="14,12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="LicenseText"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="11.5"
+                                   LineHeight="18"
+                                   Foreground="#B6BCC8"
+                                   TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </Border>
+
+                <CheckBox x:Name="AcceptTermsCheck"
+                          Grid.Row="2"
+                          Style="{StaticResource OptionCheck}"
+                          Content="I accept the license agreement and installation terms"
+                          FontWeight="SemiBold"
+                          Margin="0,14,0,0"
+                          Checked="OnAcceptChanged"
+                          Unchecked="OnAcceptChanged" />
+            </Grid>
+
+            <!-- STEP 2: Options -->
+            <StackPanel x:Name="StepOptions" Visibility="Collapsed">
+                <TextBlock Text="Choose your installation options:"
+                           FontSize="13"
+                           Foreground="#C4C9D4"
+                           Margin="0,0,0,14" />
+
+                <TextBlock Text="Install Location (per-user, no admin required)"
+                           FontSize="11.5"
+                           FontWeight="SemiBold"
+                           Foreground="#8A909D"
+                           Margin="0,0,0,6" />
+                <Border Background="#121418"
+                        BorderBrush="#262A33"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,10"
+                        Margin="0,0,0,20">
+                    <TextBlock x:Name="InstallPathText"
+                               FontFamily="Cascadia Mono, Consolas"
+                               FontSize="11.5"
+                               Foreground="#DCE0E8"
+                               TextTrimming="CharacterEllipsis" />
+                </Border>
+
+                <Border Background="#121418"
+                        BorderBrush="#22262E"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="16,14,16,4">
+                    <StackPanel>
+                        <CheckBox x:Name="OptStartup"
+                                  Style="{StaticResource OptionCheck}"
+                                  IsChecked="True"
+                                  Content="Start Live Clock automatically when Windows starts" />
+                        <CheckBox x:Name="OptDesktopShortcut"
+                                  Style="{StaticResource OptionCheck}"
+                                  IsChecked="True"
+                                  Content="Create a Desktop shortcut (opens Settings)" />
+                        <CheckBox x:Name="OptStartMenuShortcut"
+                                  Style="{StaticResource OptionCheck}"
+                                  IsChecked="True"
+                                  Content="Create a Start Menu shortcut" />
+                        <CheckBox x:Name="OptLaunchAfter"
+                                  Style="{StaticResource OptionCheck}"
+                                  IsChecked="True"
+                                  Content="Launch Live Clock right after installation" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- STEP 3: Installing -->
+            <StackPanel x:Name="StepProgress"
+                        Visibility="Collapsed"
+                        VerticalAlignment="Center">
+                <TextBlock x:Name="ProgressStatusText"
+                           Text="Preparing installation…"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Foreground="#FFFFFF"
+                           Margin="0,0,0,14" />
+                <ProgressBar x:Name="InstallProgressBar"
+                             Height="8"
+                             Minimum="0"
+                             Maximum="100"
+                             Value="0"
+                             Foreground="{StaticResource AccentBrush}"
+                             Background="#1D2027"
+                             BorderThickness="0" />
+                <TextBlock x:Name="ProgressDetailText"
+                           Text=""
+                           FontSize="12"
+                           Foreground="#8A909D"
+                           Margin="0,10,0,0" />
+            </StackPanel>
+
+            <!-- STEP 4: Finish -->
+            <StackPanel x:Name="StepFinish"
+                        Visibility="Collapsed"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center">
+                <Border Width="52"
+                        Height="52"
+                        CornerRadius="26"
+                        Background="#1C2A22"
+                        BorderBrush="#2E6B47"
+                        BorderThickness="1.5"
+                        HorizontalAlignment="Center"
+                        Margin="0,0,0,16">
+                    <TextBlock Text="&#x2713;"
+                               FontSize="26"
+                               FontWeight="Bold"
+                               Foreground="#34D399"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="Live Clock is Installed!"
+                           FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
+                           FontSize="22"
+                           FontWeight="Bold"
+                           Foreground="#FFFFFF"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,8" />
+                <TextBlock x:Name="FinishMessage"
+                           Text="Live Clock will now start automatically every time you sign in to Windows. Click the clock icon in the system tray (under ^) or use the Desktop shortcut anytime to customize colors, format, size, and background."
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           FontSize="13"
+                           Foreground="#A6ACB8"
+                           MaxWidth="420"
+                           LineHeight="20" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Footer Navigation -->
+        <Border Grid.Row="2"
+                Background="#0F1115"
+                BorderBrush="#1E2128"
+                BorderThickness="0,1,0,0"
+                Padding="24,14">
+            <Grid>
+                <Button x:Name="CancelBtn"
+                        Style="{StaticResource ActionBtn}"
+                        Content="Cancel"
+                        HorizontalAlignment="Left"
+                        Click="OnCancelClick" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BackBtn"
+                            Style="{StaticResource ActionBtn}"
+                            Content="Back"
+                            Margin="0,0,10,0"
+                            Visibility="Collapsed"
+                            Click="OnBackClick" />
+                    <Button x:Name="NextBtn"
+                            Style="{StaticResource PrimaryBtn}"
+                            Content="Next"
+                            IsEnabled="False"
+                            Click="OnNextClick" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

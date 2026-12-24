@@ -13,39 +13,28 @@
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType">
 
-    <Grid x:Name="RootGrid" IsHitTestVisible="False">
-        <Grid.Background>
-            <RadialGradientBrush x:Name="VignetteBrush"
-                                 Center="0.68,0.50"
-                                 GradientOrigin="0.68,0.50"
-                                 RadiusX="0.80"
-                                 RadiusY="0.72">
-                <GradientStop Color="#040405" Offset="0.00" />
-                <GradientStop Color="#010101" Offset="0.42" />
-                <GradientStop Color="#000000" Offset="0.78" />
-                <GradientStop Color="#000000" Offset="1.00" />
-            </RadialGradientBrush>
-        </Grid.Background>
+    <Grid x:Name="RootGrid" IsHitTestVisible="False" Background="#000000">
+        <!-- Optional custom background image layer with subtle readability scrim -->
+        <Image x:Name="BgImageElement"
+               Stretch="UniformToFill"
+               Visibility="Collapsed"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+        <Rectangle x:Name="BgScrim"
+                   Fill="#58000000"
+                   Visibility="Collapsed" />
 
         <!-- WorkingArea-safe stage so Bottom-Right always clears the Windows taskbar -->
         <Grid x:Name="StageGrid" ClipToBounds="True">
             <StackPanel x:Name="ClockCard"
                         Orientation="Vertical"
-                        HorizontalAlignment="Right"
+                        HorizontalAlignment="Center"
                         VerticalAlignment="Center">
 
-                <!-- Full inline HH : MM : SS readout -->
+                <!-- Bold inline HH : MM (optional : SS) + baseline-aligned AM/PM -->
                 <StackPanel x:Name="TimeRow"
                             Orientation="Horizontal"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
-                    <StackPanel.Effect>
-                        <DropShadowEffect Color="#000000"
-                                          Direction="270"
-                                          ShadowDepth="8"
-                                          BlurRadius="36"
-                                          Opacity="0.72" />
-                    </StackPanel.Effect>
 
                     <!-- Hours (2 animated digit slots) -->
                     <StackPanel x:Name="HoursGroup"
@@ -55,29 +44,15 @@
                         <Grid x:Name="SlotH2" ClipToBounds="True" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <!-- Blinking accent colon (HH : MM) -->
+                    <!-- Blinking solid accent colon (HH : MM) -->
                     <StackPanel x:Name="ColonHM"
                                 Orientation="Vertical"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center">
                         <Ellipse x:Name="ColonHMDotTop"
-                                 Fill="{DynamicResource AccentBrush}">
-                            <Ellipse.Effect>
-                                <DropShadowEffect Color="{DynamicResource AccentColor}"
-                                                  ShadowDepth="0"
-                                                  BlurRadius="18"
-                                                  Opacity="0.70" />
-                            </Ellipse.Effect>
-                        </Ellipse>
+                                 Fill="{DynamicResource AccentBrush}" />
                         <Ellipse x:Name="ColonHMDotBottom"
-                                 Fill="{DynamicResource AccentBrush}">
-                            <Ellipse.Effect>
-                                <DropShadowEffect Color="{DynamicResource AccentColor}"
-                                                  ShadowDepth="0"
-                                                  BlurRadius="18"
-                                                  Opacity="0.70" />
-                            </Ellipse.Effect>
-                        </Ellipse>
+                                 Fill="{DynamicResource AccentBrush}" />
                     </StackPanel>
 
                     <!-- Minutes (2 animated digit slots) -->
@@ -88,32 +63,19 @@
                         <Grid x:Name="SlotM2" ClipToBounds="True" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <!-- Full inline seconds group (colon + 2 animated digit slots) -->
+                    <!-- Optional inline seconds group (colon + 2 animated digit slots) -->
                     <StackPanel x:Name="SecondsGroup"
                                 Orientation="Horizontal"
-                                VerticalAlignment="Center">
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
                         <StackPanel x:Name="ColonMS"
                                     Orientation="Vertical"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center">
                             <Ellipse x:Name="ColonMSDotTop"
-                                     Fill="{DynamicResource AccentBrush}">
-                                <Ellipse.Effect>
-                                    <DropShadowEffect Color="{DynamicResource AccentColor}"
-                                                      ShadowDepth="0"
-                                                      BlurRadius="18"
-                                                      Opacity="0.70" />
-                                </Ellipse.Effect>
-                            </Ellipse>
+                                     Fill="{DynamicResource AccentBrush}" />
                             <Ellipse x:Name="ColonMSDotBottom"
-                                     Fill="{DynamicResource AccentBrush}">
-                                <Ellipse.Effect>
-                                    <DropShadowEffect Color="{DynamicResource AccentColor}"
-                                                      ShadowDepth="0"
-                                                      BlurRadius="18"
-                                                      Opacity="0.70" />
-                                </Ellipse.Effect>
-                            </Ellipse>
+                                     Fill="{DynamicResource AccentBrush}" />
                         </StackPanel>
 
                         <StackPanel x:Name="SecondsDigits"
@@ -124,59 +86,36 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- 12h meridiem label aligned near top cap-line -->
+                    <!-- Baseline-aligned crisp white AM/PM label -->
                     <TextBlock x:Name="MeridiemText"
-                               Text="AM"
-                               Visibility="Collapsed"
-                               Foreground="#75F2F4F7"
-                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                               Text="PM"
+                               Foreground="#FFFFFF"
+                               FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
                                FontWeight="Bold"
                                HorizontalAlignment="Left"
-                               VerticalAlignment="Top"
-                               TextOptions.TextFormattingMode="Display" />
+                               VerticalAlignment="Bottom"
+                               LineStackingStrategy="BlockLineHeight" />
                 </StackPanel>
 
-                <!-- Borderless day/date line (no dot, glowing accent underline beneath weekday) -->
+                <!-- Centered uppercase date line with full solid accent underline bar -->
                 <StackPanel x:Name="DateLine"
-                            Orientation="Horizontal"
+                            Orientation="Vertical"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             TextOptions.TextFormattingMode="Display">
-                    <StackPanel Orientation="Vertical"
-                                VerticalAlignment="Top">
-                        <TextBlock x:Name="WeekdayText"
-                                   Text="TUESDAY"
-                                   Foreground="#F2F4F7"
-                                   FontFamily="Segoe UI Variable Text, Segoe UI"
-                                   FontWeight="SemiBold" />
-                        <Border x:Name="WeekdayUnderline"
-                                Height="2"
-                                Background="{DynamicResource AccentBrush}"
-                                CornerRadius="1"
-                                SnapsToDevicePixels="True">
-                            <Border.Effect>
-                                <DropShadowEffect Color="{DynamicResource AccentColor}"
-                                                  Direction="270"
-                                                  ShadowDepth="2"
-                                                  BlurRadius="12"
-                                                  Opacity="0.60" />
-                            </Border.Effect>
-                        </Border>
-                    </StackPanel>
-
-                    <TextBlock x:Name="DateSepText"
-                               Text="·"
-                               Foreground="#60F2F4F7"
-                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Top" />
-
-                    <TextBlock x:Name="DateText"
-                               Text="DEC 22, 2026"
-                               Foreground="#B8F2F4F7"
-                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Top" />
+                    <TextBlock x:Name="DateLineText"
+                               Text="TUESDAY - 22 DECEMBER 2026"
+                               Foreground="#8A8E96"
+                               FontFamily="Bahnschrift, Segoe UI Variable Text, Segoe UI"
+                               FontWeight="Normal"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center" />
+                    <Border x:Name="DateUnderline"
+                            Height="3"
+                            Background="{DynamicResource AccentBrush}"
+                            CornerRadius="1"
+                            HorizontalAlignment="Stretch"
+                            SnapsToDevicePixels="True" />
                 </StackPanel>
             </StackPanel>
         </Grid>

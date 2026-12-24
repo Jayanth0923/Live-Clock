@@ -12,23 +12,33 @@ public enum ClockPosition
     BottomRight
 }
 
+public enum BackgroundMode
+{
+    Solid,
+    Image
+}
+
 public sealed class ClockSettings
 {
-    public bool Use12Hour { get; set; } = false;
-    public bool ShowSeconds { get; set; } = true;
+    public bool Use12Hour { get; set; } = true;
+    public bool ShowSeconds { get; set; } = false;
     public bool ShowDate { get; set; } = true;
-    public ClockPosition Position { get; set; } = ClockPosition.Right;
+    public ClockPosition Position { get; set; } = ClockPosition.Center;
     public int ScalePercent { get; set; } = 100;
-    public string AccentHex { get; set; } = "#FF1F3A";
+    public string AccentHex { get; set; } = "#FF000D";
+    public string TextHex { get; set; } = "#FFFFFF";
+    public string BackgroundHex { get; set; } = "#000000";
+    public BackgroundMode BackgroundMode { get; set; } = BackgroundMode.Solid;
+    public string BackgroundImagePath { get; set; } = string.Empty;
     public bool PauseWhenFullscreenOrMaximized { get; set; } = true;
     public bool PauseOnBattery { get; set; } = true;
-    public bool StartWithWindows { get; set; } = false;
+    public bool StartWithWindows { get; set; } = true;
 
     public static readonly int[] AllowedScales = [70, 85, 100, 120, 140];
 
     public static readonly (string Name, string Hex)[] AccentPresets =
     [
-        ("Crimson", "#FF1F3A"),
+        ("Crimson", "#FF000D"),
         ("Ice White", "#E6EDF5"),
         ("Cyan", "#22D3EE"),
         ("Amber", "#F59E0B"),
@@ -37,37 +47,49 @@ public sealed class ClockSettings
 
     public void Normalize()
     {
-        if (!AllowedScales.Contains(ScalePercent))
-        {
-            ScalePercent = 100;
-        }
+        ScalePercent = Math.Clamp(ScalePercent, 65, 140);
 
         if (!Enum.IsDefined(Position))
         {
-            Position = ClockPosition.Right;
+            Position = ClockPosition.Center;
         }
 
-        if (!IsValidHexColor(AccentHex))
+        if (!Enum.IsDefined(BackgroundMode))
         {
-            AccentHex = "#FF1F3A";
+            BackgroundMode = BackgroundMode.Solid;
         }
-        else
+
+        AccentHex = NormalizeHex(AccentHex, "#FF000D");
+        TextHex = NormalizeHex(TextHex, "#FFFFFF");
+        BackgroundHex = NormalizeHex(BackgroundHex, "#000000");
+
+        if (BackgroundImagePath is null)
         {
-            AccentHex = AccentHex.Trim().ToUpperInvariant();
+            BackgroundImagePath = string.Empty;
+        }
+        else if (BackgroundImagePath.Length > 0 && !File.Exists(BackgroundImagePath))
+        {
+            BackgroundImagePath = string.Empty;
+            if (BackgroundMode == BackgroundMode.Image)
+            {
+                BackgroundMode = BackgroundMode.Solid;
+            }
         }
     }
 
-    private static bool IsValidHexColor(string? value)
+    public static string NormalizeHex(string? value, string fallback)
     {
-        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (string.IsNullOrWhiteSpace(value)) return fallback;
         string trimmed = value.Trim();
-        if (trimmed.Length != 7 || trimmed[0] != '#') return false;
+        if (trimmed.Length != 7 || trimmed[0] != '#') return fallback;
         for (int i = 1; i < 7; i++)
         {
-            if (!Uri.IsHexDigit(trimmed[i])) return false;
+            if (!Uri.IsHexDigit(trimmed[i])) return fallback;
         }
-        return true;
+        return trimmed.ToUpperInvariant();
     }
+
+    public ClockSettings Clone() => (ClockSettings)MemberwiseClone();
 }
 
 public static class SettingsStore
@@ -95,7 +117,11 @@ public static class SettingsStore
                 if (loaded is not null)
                 {
                     loaded.Normalize();
-                    loaded.StartWithWindows = StartupManager.IsEnabled();
+                    // Keep startup setting synced if already registered; otherwise honor saved flag.
+                    if (StartupManager.IsEnabled())
+                    {
+                        loaded.StartWithWindows = true;
+                    }
                     return loaded;
                 }
             }
@@ -105,11 +131,10 @@ public static class SettingsStore
             // Fall back to defaults on unreadable or corrupted settings.
         }
 
-        var defaults = new ClockSettings
+        return new ClockSettings
         {
-            StartWithWindows = StartupManager.IsEnabled()
+            StartWithWindows = true
         };
-        return defaults;
     }
 
     public static void Save(ClockSettings settings)
@@ -129,8 +154,14 @@ public static class SettingsStore
 
 public static class StartupManager
 {
-    private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "LiveClockWallpaper";
+    public const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    public const string UninstallKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LiveClockWallpaper";
+    public const string ValueName = "LiveClockWallpaper";
+
+    public static string DefaultInstallDirectory { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Programs",
+        "LiveClockWallpaper");
 
     public static bool IsEnabled()
     {
@@ -143,6 +174,19 @@ public static class StartupManager
         catch
         {
             return false;
+        }
+    }
+
+    public static string? GetRegisteredCommand()
+    {
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
+            return key?.GetValue(ValueName) as string;
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -159,8 +203,7 @@ public static class StartupManager
                 string? exePath = Environment.ProcessPath;
                 if (string.IsNullOrWhiteSpace(exePath)) return false;
 
-                // When launched via `dotnet run`, ProcessPath points to the app host LiveClockApp.exe.
-                key.SetValue(ValueName, $"\"{exePath}\"");
+                key.SetValue(ValueName, $"\"{exePath}\" --startup");
             }
             else
             {
@@ -173,5 +216,83 @@ public static class StartupManager
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Ensures the Run entry points to the current executable when StartWithWindows is enabled.
+    /// </summary>
+    public static void EnsureSynced(bool shouldBeEnabled)
+    {
+        if (!shouldBeEnabled)
+        {
+            return;
+        }
+
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            return;
+        }
+
+        string expected = $"\"{exePath}\" --startup";
+        string? current = GetRegisteredCommand();
+        if (!string.Equals(current, expected, StringComparison.OrdinalIgnoreCase))
+        {
+            SetEnabled(true);
+        }
+    }
+
+    public static void PerformUninstall()
+    {
+        SetEnabled(false);
+
+        try
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
+        }
+        catch { }
+
+        try
+        {
+            string desktopShortcut = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                "Live Clock.lnk");
+            if (File.Exists(desktopShortcut)) File.Delete(desktopShortcut);
+
+            string startMenuShortcut = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                "Live Clock.lnk");
+            if (File.Exists(startMenuShortcut)) File.Delete(startMenuShortcut);
+        }
+        catch { }
+
+        try
+        {
+            if (Directory.Exists(SettingsStore.SettingsDirectory))
+            {
+                Directory.Delete(SettingsStore.SettingsDirectory, recursive: true);
+            }
+        }
+        catch { }
+
+        // Schedule self-deletion of the install directory after this process exits.
+        try
+        {
+            string? exeDir = Path.GetDirectoryName(Environment.ProcessPath);
+            if (!string.IsNullOrWhiteSpace(exeDir) &&
+                exeDir.StartsWith(DefaultInstallDirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/c ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"{exeDir}\"",
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+                };
+                System.Diagnostics.Process.Start(psi);
+            }
+        }
+        catch { }
     }
 }

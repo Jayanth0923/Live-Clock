@@ -1,56 +1,60 @@
 # Live Clock
 
-A minimalist, lightweight live digital clock wallpaper for Windows — shipped as both a **standalone desktop app (`LiveClockApp.exe`)** that renders behind your desktop icons and a **zero-dependency offline web wallpaper (`index.html`)**.
+A minimalist, lightweight live digital clock wallpaper for Windows — shipped as a **self-contained Windows Installer (`LiveClockSetup.exe`)**, a **portable desktop app (`LiveClockApp-win-x64.exe`)**, and a **zero-dependency offline web wallpaper (`index.html`)**.
 
 ## Highlights
 
-- **Deep black aesthetic** — pure `#000000` canvas with an ultra-subtle radial vignette that tracks the clock position.
-- **Bold DIN-style typography** — native Windows `Bahnschrift` (`tabular-nums`, lining numerals, no dotted `0`) paired with `Segoe UI Variable Text` / `Segoe UI`.
-- **Full inline `HH : MM : SS`** — matching blinking glowing accent `:` colons between hours, minutes, and seconds (seconds toggleable).
-- **Per-digit rolling animations** — smooth, clipped vertical roll transitions that animate only the digits that change, synced strictly to each second boundary.
-- **Borderless weekday & date line** — clean uppercase text with a glowing accent underline beneath the current weekday.
-- **Windows 10 & Windows 11 24H2+/25H2 compatible** — automatically handles both the legacy `WorkerW` sibling layout and the raised-desktop `Progman` child hierarchy.
-- **Low idle overhead** — no `requestAnimationFrame` / `CompositionTarget.Rendering` loops, automatic pause when fullscreen/maximized apps cover the primary monitor or when running on battery.
+- **Pure black hero design** — flat `#000000` canvas, bold DIN-style `Bahnschrift` numerals (`tabular-nums`, lining numerals, no dotted `0`), vivid circular `#FF000D` `:` dots centered against the digits, baseline-aligned crisp white `AM`/`PM`, and centered uppercase **`TUESDAY - 22 DECEMBER 2026`** with a solid red underline bar.
+- **Standalone Settings Window** — left-click the system tray icon (or use the Desktop shortcut) to open a dark, modern settings app with instant live preview:
+  - Background color picker **or** custom local background image
+  - Clock text color picker & accent color presets / custom picker
+  - `12h` / `24h`, show/hide seconds (full inline `HH : MM : SS`), show/hide date
+  - Position presets (`Center`, `Right`, `Bottom-Right`) & size slider (`65%`–`140%`)
+  - Pause when fullscreen/maximized, pause on battery, **Start automatically with Windows**
+- **Windows Setup Wizard (`LiveClockSetup.exe`)** — per-user installer (no admin rights required) with License Agreement, auto-startup enabled by default, Desktop & Start Menu shortcuts, and clean **Windows Settings → Apps → Installed apps** uninstall support.
+- **Per-digit rolling animations** — smooth clipped vertical roll transitions synced strictly to each second boundary.
+- **Windows 10 & Windows 11 24H2+/25H2 compatible** — automatically handles both the legacy `WorkerW` sibling layout and the raised-desktop `Progman` layered child host.
 - **100% offline & privacy-first** — no telemetry, no CDN links, no network requests, and no administrator rights required.
 
 ---
 
-## Download & Run (Windows)
+## Download & Install (Windows)
 
-Grab the latest standalone executable from the **[Releases](https://github.com/Jayanth0923/Live-Clock/releases)** page:
+Grab the latest release from the **[Releases](https://github.com/Jayanth0923/Live-Clock/releases/latest)** page:
 
-1. Download **`LiveClockApp-win-x64.exe`** from the latest release.
-2. Double-click to run — it is a **self-contained single-file build**, so no .NET installation is required.
-3. Look for the clock icon in the Windows system tray (click **`^`** next to the taskbar clock if hidden). Right-click it to customize settings or exit.
+### Option 1: Installer (Recommended)
+1. Download **`LiveClockSetup.exe`** from the latest release.
+2. Double-click it, accept the license agreement, choose your options (auto-start on Windows sign-in is enabled by default), and click **Install**.
+3. Click the clock icon in the system tray (under **`^`** if hidden) or the **Live Clock** Desktop shortcut anytime to open Settings.
 
-> **Note:** Because the executable is not code-signed, Windows SmartScreen may show an *"Unknown publisher"* prompt on first run. Click **More info → Run anyway** if you trust the download.
+### Option 2: Portable Executable
+1. Download **`LiveClockApp-win-x64.exe`** and run it directly — no .NET runtime required.
+2. Right-click or left-click the tray icon to customize settings or exit.
 
-### Web Wallpaper Option (`index.html`)
+> **Note:** Because the executables are not code-signed, Windows SmartScreen may show an *"Unknown publisher"* prompt on first run. Click **More info → Run anyway** if you trust the download.
 
-For browsers or web-based wallpaper hosts, download or open [index.html](index.html) directly. All CSS and JavaScript are inlined, settings persist in `localStorage`, and a subtle gear icon appears in the bottom-right corner on hover.
+### Option 3: Offline Web Wallpaper (`index.html`)
+Open [index.html](index.html) in any modern browser or web-based wallpaper host. Hover the bottom-right corner to reveal the settings gear icon (persisted in `localStorage`).
 
 ---
 
-## System Tray Controls (`LiveClockApp.exe`)
+## Settings & Controls
 
 | Control | Options | Default |
 | --- | --- | --- |
-| **12-Hour Format** | `12h` / `24h` | `24h` |
-| **Show Seconds** | On / Off | On |
+| **Time Format** | `12h` / `24h` | `12h` |
+| **Show Seconds** | On / Off | Off |
 | **Show Date** | On / Off | On |
-| **Position** | `Center`, `Right`, `Bottom-Right` | `Right` |
-| **Size** | `70%`, `85%`, `100%`, `120%`, `140%` | `100%` |
-| **Accent Color** | Crimson `#FF1F3A`, Ice White, Cyan, Amber, Emerald | Crimson `#FF1F3A` |
+| **Position** | `Center`, `Right`, `Bottom-Right` | `Center` |
+| **Size** | `65%`–`140%` slider | `100%` |
+| **Accent Color** | Crimson `#FF000D`, Ice White, Cyan, Amber, Emerald, or custom | Crimson `#FF000D` |
+| **Clock Text Color** | Any hex color | `#FFFFFF` |
+| **Background** | Solid color picker or custom local image | `#000000` |
 | **Pause when fullscreen/maximized** | On / Off | On |
 | **Pause on battery** | On / Off | On |
-| **Start with Windows** | Adds/removes `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` | Off |
-| **Exit** | Cleanly detaches and closes the wallpaper window | — |
+| **Start with Windows** | Syncs `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` | On |
 
-Settings are saved automatically to:
-
-```text
-%AppData%\LiveClockWallpaper\settings.json
-```
+Settings are saved automatically to `%AppData%\LiveClockWallpaper\settings.json`.
 
 ---
 
@@ -59,31 +63,31 @@ Settings are saved automatically to:
 1. Sends message `0x052C` to `Progman` via `SendMessageTimeout` to initialize the wallpaper layer.
 2. **Windows 11 24H2 / 25H2 (raised desktop)**: Creates a plain Win32 `WS_EX_LAYERED` child host window (`LWA_ALPHA = 255`) under `Progman`, Z-orders it between `SHELLDLL_DefView` (above) and `WorkerW` (below), and embeds the opaque ClearType WPF `ClockWindow` inside it. *(WPF's `HwndWrapper` rejects adding `WS_EX_LAYERED` post-creation, so the Win32 host guarantees proper DWM compositing.)*
 3. **Windows 10 / older Windows 11**: Parents `ClockWindow` directly to the empty top-level `WorkerW` sibling behind `SHELLDLL_DefView`.
-4. Uses `WorkingArea` insets so `Bottom-Right` stays clear of the Windows taskbar across DPI scaling levels (100%–200%+).
-5. Runs a lightweight watchdog and handles `TaskbarCreated` so the clock stays behind desktop icons after theme/wallpaper changes or Explorer restarts.
+4. Uses `WorkingArea` insets so `Bottom-Right` clears the taskbar across DPI scaling levels (100%–200%+), and monitors Explorer restarts (`TaskbarCreated`) to stay behind icons.
 
 ---
 
 ## Build From Source
 
-See [REQUIREMENTS.md](REQUIREMENTS.md) for full end-user and developer prerequisites.
+See [REQUIREMENTS.md](REQUIREMENTS.md) for prerequisites.
 
 ```powershell
-# Run directly
+# Run app directly
 dotnet run -c Release --project LiveClockApp
 
-# Build Release binary
-dotnet build LiveClockApp\LiveClockApp.csproj -c Release
-
-# Publish self-contained single-file Windows x64 executable
+# Publish self-contained single-file LiveClockApp.exe
 dotnet publish LiveClockApp\LiveClockApp.csproj -c Release -r win-x64 `
-  --self-contained true `
-  -p:PublishSingleFile=true `
+  --self-contained true -p:PublishSingleFile=true `
   -p:IncludeNativeLibrariesForSelfExtract=true `
   -p:EnableCompressionInSingleFile=true `
-  -p:DebugType=none `
-  -p:DebugSymbols=false `
-  -o publish
+  -p:DebugType=none -p:DebugSymbols=false -o publish
+
+# Publish self-contained LiveClockSetup.exe (embeds publish\LiveClockApp.exe)
+dotnet publish LiveClockSetup\LiveClockSetup.csproj -c Release -r win-x64 `
+  --self-contained true -p:PublishSingleFile=true `
+  -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true `
+  -p:DebugType=none -p:DebugSymbols=false -o publish\setup
 ```
 
 ---
@@ -92,27 +96,32 @@ dotnet publish LiveClockApp\LiveClockApp.csproj -c Release -r win-x64 `
 
 ```text
 Live-Clock/
-├── index.html                  # Standalone offline HTML/CSS/JS clock wallpaper
-├── LiveClockApp/               # Native C# + WPF Windows desktop app (net10.0-windows)
+├── index.html                    # Standalone offline HTML/CSS/JS clock wallpaper
+├── LiveClockApp/                 # Native C# + WPF desktop app (net10.0-windows)
 │   ├── LiveClockApp.csproj
-│   ├── app.manifest            # PerMonitorV2 DPI awareness manifest
-│   ├── App.xaml / App.xaml.cs  # Single-instance mutex, tray icon & context menu
-│   ├── ClockWindow.xaml/.cs    # Clock UI, digit roll animations, timers & pause logic
-│   ├── DesktopLayerHelper.cs   # Win10 WorkerW + Win11 24H2+/25H2 Progman layering
-│   ├── NativeMethods.cs        # Win32 P/Invoke definitions
-│   └── Settings.cs             # JSON persistence & HKCU startup manager
-├── REQUIREMENTS.md             # End-user and developer requirements
+│   ├── app.manifest              # PerMonitorV2 DPI awareness manifest
+│   ├── App.xaml / App.xaml.cs    # Single-instance mutex, wake event, tray & uninstall
+│   ├── ClockWindow.xaml/.cs      # Clock UI, rolling digits, centered colons & pause logic
+│   ├── SettingsWindow.xaml/.cs   # Standalone dark settings window
+│   ├── DesktopLayerHelper.cs     # Win10 WorkerW + Win11 24H2+/25H2 Progman host
+│   ├── NativeMethods.cs          # Win32 P/Invoke definitions
+│   └── Settings.cs               # JSON persistence, HKCU startup & uninstall cleanup
+├── LiveClockSetup/               # Per-user WPF Setup Wizard installer (net10.0-windows)
+│   ├── LiveClockSetup.csproj
+│   ├── app.manifest              # asInvoker + PerMonitorV2 DPI manifest
+│   ├── App.xaml / App.xaml.cs
+│   └── SetupWindow.xaml/.cs      # License, options, extract, shortcuts & registry setup
+├── REQUIREMENTS.md
 ├── README.md
-└── LICENSE                     # MIT License
+└── LICENSE                       # MIT License
 ```
 
 ---
 
-## Uninstall / Reset
+## Uninstall
 
-1. Right-click the tray icon and uncheck **Start with Windows** (if enabled).
-2. Right-click the tray icon and click **Exit**.
-3. Delete `LiveClockApp-win-x64.exe` and (optionally) remove `%AppData%\LiveClockWallpaper\`.
+- **If installed via `LiveClockSetup.exe`**: Open **Windows Settings → Apps → Installed apps → Live Clock Wallpaper → Uninstall** (removes the startup entry, shortcuts, settings folder, and install directory cleanly).
+- **If using portable `LiveClockApp-win-x64.exe`**: Uncheck **Start with Windows**, click **Exit Wallpaper**, and delete the `.exe` (and optionally `%AppData%\LiveClockWallpaper\`).
 
 ---
 

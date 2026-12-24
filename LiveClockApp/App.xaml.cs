@@ -9,10 +9,15 @@ namespace LiveClockApp;
 public partial class App : System.Windows.Application
 {
     private const string MutexName = @"Local\LiveClockWallpaper_SingleInstance_Mutex";
+    private const string ShowSettingsEventName = @"Local\LiveClockWallpaper_ShowSettings_Event";
 
     private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _showSettingsEvent;
+    private RegisteredWaitHandle? _showSettingsWaitHandle;
+
     private ClockSettings _settings = new();
     private ClockWindow? _clockWindow;
+    private SettingsWindow? _settingsWindow;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private System.Windows.Forms.ContextMenuStrip? _trayMenu;
     private Icon? _generatedIcon;
@@ -32,6 +37,19 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        bool isUninstall = e.Args.Any(a => string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase));
+        bool isStartupLaunch = e.Args.Any(a =>
+            string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(a, "--background", StringComparison.OrdinalIgnoreCase));
+
+        if (isUninstall)
+        {
+            StopOtherInstances();
+            StartupManager.PerformUninstall();
+            Shutdown();
+            return;
+        }
+
         DispatcherUnhandledException += (_, args) =>
         {
             DiagnosticsLog.Write($"DispatcherUnhandledException: {args.Exception}");
@@ -44,7 +62,17 @@ public partial class App : System.Windows.Application
         _singleInstanceMutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
         if (!createdNew)
         {
-            DiagnosticsLog.Write("Another instance is already running; exiting.");
+            // Signal the already-running instance to open the Settings Window instead of failing silently.
+            if (!isStartupLaunch)
+            {
+                try
+                {
+                    using var existingEvent = EventWaitHandle.OpenExisting(ShowSettingsEventName);
+                    existingEvent.Set();
+                }
+                catch { }
+            }
+
             _singleInstanceMutex.Dispose();
             _singleInstanceMutex = null;
             Shutdown();
@@ -53,7 +81,18 @@ public partial class App : System.Windows.Application
 
         DiagnosticsLog.Reset();
 
+        _showSettingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName);
+        _showSettingsWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+            _showSettingsEvent,
+            (_, _) => Dispatcher.BeginInvoke(ShowSettingsWindow),
+            state: null,
+            millisecondsTimeOutInterval: Timeout.Infinite,
+            executeOnlyOnce: false);
+
         _settings = SettingsStore.Load();
+        StartupManager.EnsureSynced(_settings.StartWithWindows);
+        SettingsStore.Save(_settings);
+
         ApplyAccentResources(_settings.AccentHex);
 
         _clockWindow = new ClockWindow(_settings);
@@ -64,12 +103,29 @@ public partial class App : System.Windows.Application
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+
+        if (e.Args.Any(a => string.Equals(a, "--settings", StringComparison.OrdinalIgnoreCase)))
+        {
+            ShowSettingsWindow();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+
+        _showSettingsWaitHandle?.Unregister(null);
+        _showSettingsWaitHandle = null;
+        _showSettingsEvent?.Dispose();
+        _showSettingsEvent = null;
+
+        if (_settingsWindow is not null)
+        {
+            _settingsWindow.AllowRealClose();
+            _settingsWindow.Close();
+            _settingsWindow = null;
+        }
 
         if (_trayIcon is not null)
         {
@@ -113,6 +169,86 @@ public partial class App : System.Windows.Application
         base.OnExit(e);
     }
 
+    private static void StopOtherInstances()
+    {
+        int currentPid = Environment.ProcessId;
+        foreach (var proc in System.Diagnostics.Process.GetProcessesByName("LiveClockApp"))
+        {
+            if (proc.Id == currentPid) continue;
+            try
+            {
+                proc.Kill();
+                proc.WaitForExit(2000);
+            }
+            catch { }
+            finally
+            {
+                proc.Dispose();
+            }
+        }
+    }
+
+    private void ShowSettingsWindow()
+    {
+        if (_settingsWindow is null)
+        {
+            _settingsWindow = new SettingsWindow(
+                _settings,
+                applyChange: mutate => UpdateAndSave(() => mutate(_settings)),
+                setStartup: SetStartupPreference,
+                resetDefaults: ResetSettingsToDefault,
+                exitApp: Shutdown);
+        }
+        else
+        {
+            _settingsWindow.SyncFromSettings(_settings);
+        }
+
+        if (!_settingsWindow.IsVisible)
+        {
+            _settingsWindow.Show();
+        }
+
+        if (_settingsWindow.WindowState == WindowState.Minimized)
+        {
+            _settingsWindow.WindowState = WindowState.Normal;
+        }
+
+        _settingsWindow.Activate();
+        _settingsWindow.Topmost = true;
+        _settingsWindow.Topmost = false;
+        _settingsWindow.Focus();
+    }
+
+    private bool SetStartupPreference(bool enabled)
+    {
+        if (!StartupManager.SetEnabled(enabled))
+        {
+            return false;
+        }
+
+        _settings.StartWithWindows = enabled;
+        SettingsStore.Save(_settings);
+        SyncMenuChecks();
+        _settingsWindow?.SyncFromSettings(_settings);
+        return true;
+    }
+
+    private void ResetSettingsToDefault()
+    {
+        bool keepStartup = _settings.StartWithWindows;
+        _settings = new ClockSettings
+        {
+            StartWithWindows = keepStartup
+        };
+        ApplyAccentResources(_settings.AccentHex);
+        _clockWindow?.ApplySettings(_settings);
+        SettingsStore.Save(_settings);
+        SyncMenuChecks();
+        RefreshTrayIcon();
+        _settingsWindow?.SyncFromSettings(_settings);
+    }
+
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
         Dispatcher.BeginInvoke(() => _clockWindow?.HandleDisplaySettingsChanged());
@@ -132,7 +268,7 @@ public partial class App : System.Windows.Application
         }
         catch
         {
-            color = System.Windows.Media.Color.FromRgb(0xFF, 0x1F, 0x3A);
+            color = System.Windows.Media.Color.FromRgb(0xFF, 0x00, 0x0D);
         }
 
         Resources["AccentColor"] = color;
@@ -148,11 +284,18 @@ public partial class App : System.Windows.Application
         SettingsStore.Save(_settings);
         SyncMenuChecks();
         RefreshTrayIcon();
+        _settingsWindow?.SyncFromSettings(_settings);
     }
 
     private void CreateTrayIcon()
     {
         _trayMenu = new System.Windows.Forms.ContextMenuStrip();
+
+        var itemOpenSettings = new System.Windows.Forms.ToolStripMenuItem("Open Settings…")
+        {
+            Font = new Font(_trayMenu.Font, System.Drawing.FontStyle.Bold)
+        };
+        itemOpenSettings.Click += (_, _) => ShowSettingsWindow();
 
         _item12h = new System.Windows.Forms.ToolStripMenuItem("12-Hour Format")
         {
@@ -221,22 +364,15 @@ public partial class App : System.Windows.Application
             UpdateAndSave(() => _settings.PauseOnBattery = !_settings.PauseOnBattery);
 
         _itemStartup = new System.Windows.Forms.ToolStripMenuItem("Start with Windows");
-        _itemStartup.Click += (_, _) =>
-        {
-            bool target = !_settings.StartWithWindows;
-            if (StartupManager.SetEnabled(target))
-            {
-                _settings.StartWithWindows = target;
-                SettingsStore.Save(_settings);
-                SyncMenuChecks();
-            }
-        };
+        _itemStartup.Click += (_, _) => SetStartupPreference(!_settings.StartWithWindows);
 
         var itemExit = new System.Windows.Forms.ToolStripMenuItem("Exit");
         itemExit.Click += (_, _) => Shutdown();
 
         _trayMenu.Items.AddRange(
         [
+            itemOpenSettings,
+            new System.Windows.Forms.ToolStripSeparator(),
             _item12h,
             _itemSeconds,
             _itemDate,
@@ -256,9 +392,17 @@ public partial class App : System.Windows.Application
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
             Icon = _generatedIcon,
-            Text = "Live Clock Wallpaper",
+            Text = "Live Clock Wallpaper (Click for Settings)",
             ContextMenuStrip = _trayMenu,
             Visible = true
+        };
+
+        _trayIcon.MouseClick += (_, args) =>
+        {
+            if (args.Button == System.Windows.Forms.MouseButtons.Left)
+            {
+                Dispatcher.BeginInvoke(ShowSettingsWindow);
+            }
         };
     }
 
@@ -323,7 +467,6 @@ public partial class App : System.Windows.Application
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(System.Drawing.Color.Transparent);
 
-        // Rounded matte dark tile (#08090A) with crisp hairline border.
         using (GraphicsPath path = CreateRoundedRect(new RectangleF(1.5f, 1.5f, size - 3f, size - 3f), 7f))
         using (var bg = new SolidBrush(System.Drawing.Color.FromArgb(255, 8, 9, 10)))
         using (var border = new Pen(System.Drawing.Color.FromArgb(255, 58, 62, 70), 1.5f))
@@ -332,7 +475,6 @@ public partial class App : System.Windows.Application
             g.DrawPath(border, path);
         }
 
-        // Minimal clock hands / bars + accent dot mimicking the wallpaper clock.
         using (var whitePen = new Pen(System.Drawing.Color.FromArgb(255, 242, 244, 247), 2.5f))
         {
             whitePen.StartCap = LineCap.Round;

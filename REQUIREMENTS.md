@@ -1,25 +1,25 @@
 # Requirements
 
-## 1. End-User Requirements (Release `.exe`)
+## 1. End-User Requirements (Release Installer & Portable `.exe`)
 
-For running the pre-built **`LiveClockApp-win-x64.exe`** from [GitHub Releases](https://github.com/Jayanth0923/Live-Clock/releases):
+For running **`LiveClockSetup.exe`** or **`LiveClockApp-win-x64.exe`** from [GitHub Releases](https://github.com/Jayanth0923/Live-Clock/releases):
 
 | Requirement | Details |
 | --- | --- |
 | **Operating System** | Windows 10 (1809 / build 17763 or later) or Windows 11 (including 24H2 & 25H2) |
 | **Architecture** | 64-bit (`x64`) |
-| **.NET Runtime** | **Not required** (self-contained single-file release build) |
-| **Permissions** | Standard user account — **no administrator rights needed** |
+| **.NET Runtime** | **Not required** (self-contained single-file release builds) |
+| **Permissions** | Standard user account — **no administrator rights needed** (installs under `%LocalAppData%\Programs\LiveClockWallpaper`) |
 | **Display & DPI** | Scales cleanly from 100% to 200%+ DPI (Per-Monitor V2 DPI aware) |
 | **Internet** | **Not required** (works completely offline) |
-| **RAM / Disk** | ~160–200 MB RAM typical while running; ~60–80 MB disk for the single-file `.exe` |
+| **RAM / Disk** | ~160–200 MB RAM while running; ~72 MB installed (`LiveClockApp.exe`), ~134 MB installer (`LiveClockSetup.exe`) |
 
 ### Fonts (Built Into Windows)
 
-No external font installation or CDN access is required. The app uses system fonts installed with Windows 10/11:
+No external font installation or CDN access is required:
 
-- **Clock digits:** `Bahnschrift` (falls back to `Segoe UI Variable Display`, `Segoe UI`)
-- **Date & weekday:** `Segoe UI Variable Text` (falls back to `Segoe UI`)
+- **Clock digits & `AM`/`PM`:** `Bahnschrift` (falls back to `Segoe UI Variable Display`, `Segoe UI`)
+- **Date line & Settings UI:** `Segoe UI Variable Text` / `Bahnschrift` (falls back to `Segoe UI`)
 
 ---
 
@@ -33,7 +33,7 @@ No external font installation or CDN access is required. The app uses system fon
 
 ## 3. Developer / Build-From-Source Requirements
 
-If you want to modify or compile `LiveClockApp` yourself:
+If you want to modify or compile `LiveClockApp` or `LiveClockSetup` yourself:
 
 | Tool / SDK | Version |
 | --- | --- |
@@ -44,10 +44,10 @@ If you want to modify or compile `LiveClockApp` yourself:
 
 ---
 
-## 4. Known Notes & Limitations
+## 4. Known Notes
 
-- **Unsigned binary:** Windows SmartScreen may warn on the first launch of a downloaded `.exe`; choose **More info → Run anyway** if you trust the release asset.
-- **Primary monitor:** The desktop wallpaper window currently targets the primary display and positions relative to its `WorkingArea` (keeping `Bottom-Right` clear of the taskbar).
+- **Unsigned binaries:** Windows SmartScreen may warn on first launch of a downloaded `.exe`; choose **More info → Run anyway** if you trust the release asset.
+- **Startup registration:** Enabled by default during setup under `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\LiveClockWallpaper` pointing to `"<install-path>\LiveClockApp.exe" --startup`.
+- **Clean uninstall:** `LiveClockSetup.exe` registers **Live Clock Wallpaper** under Windows Settings → Apps → Installed apps, calling `"LiveClockApp.exe" --uninstall`.
 - **Hidden tray icon:** On Windows 11, newly added tray icons appear inside the **`^`** overflow menu until dragged onto the taskbar.
-- **Startup entry:** Enabling **Start with Windows** writes a quoted executable path to `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` under the value name `LiveClockWallpaper`.
-- **Single instance:** Only one instance can run at a time (enforced via a named mutex).
+- **Single instance:** Enforced via a named mutex; launching `LiveClockApp.exe` again (or clicking the Desktop shortcut) opens the standalone Settings Window of the running instance.
